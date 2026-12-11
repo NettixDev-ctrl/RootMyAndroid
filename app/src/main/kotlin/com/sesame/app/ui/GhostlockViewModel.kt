@@ -17,6 +17,7 @@ import com.sesame.app.R
 import com.sesame.app.RunStatusService
 import com.sesame.app.data.BundledModule
 import com.sesame.app.data.DirtyfragStandalone
+import com.sesame.app.data.SharkExploits
 import com.sesame.app.data.RunLogStore
 import com.sesame.app.data.ManagerScanner
 import com.sesame.app.data.MeasuredProfileStore
@@ -550,6 +551,12 @@ class GhostlockViewModel(
                     ),
                 ),
             )
+        }
+        if (!state.value.session.access.shizukuEnabled &&
+            (config.selectedRoute == Timer98260.BLOCK_KEY ||
+                (!config.hasProfile && SharkExploits.match(state.value.session.device.kernelRelease) != null))
+        ) {
+            refreshAccessStatus()
         }
     }
 
@@ -1369,7 +1376,15 @@ class GhostlockViewModel(
 
     fun onRun() {
         val status = supportStatusOf(state.value.session)
-        if (status is SupportStatus.SecurityPatchUnsupported) return
+        if (status is SupportStatus.SecurityPatchUnsupported ||
+            status is SupportStatus.KernelVersionUnsupported
+        ) {
+            return
+        }
+        if (status is SupportStatus.AccessPending) {
+            onStatusClick()
+            return
+        }
         when {
             resolvedProfile?.selectedRoute == Timer98260.BLOCK_KEY -> onRunTimer()
             status is SupportStatus.SharkReady -> runSharkRoute()
@@ -1786,15 +1801,22 @@ class GhostlockViewModel(
 
     fun onStatusClick() {
         val snapshot = kernelSnapshot ?: return
-        /* shizukuEnabled already carries the profile suggestion unless the
-         * user overrode it (PROFILE-SUGGEST-01). */
-        if (!snapshot.shizukuEnabled) return
-        when (snapshot.shizukuStatus) {
-            ShizukuStatus.NOT_RUNNING -> send(GhostlockEffect.OpenShizuku)
-            ShizukuStatus.PERMISSION_REQUIRED -> repository.requestShizukuPermission()
+        val session = state.value.session
+        val requiresShizuku = snapshot.shizukuEnabled ||
+            session.support.selectedRoute == Timer98260.BLOCK_KEY ||
+            (!session.support.hasProfile && SharkExploits.match(snapshot.kernelRelease) != null)
+        if (!requiresShizuku) return
+        val liveStatus = if (snapshot.shizukuEnabled) {
+            snapshot.shizukuStatus
+        } else {
+            repository.shizukuShellStatus()
+        }
+        when (liveStatus) {
+            ShizukuStatus.NOT_RUNNING,
             ShizukuStatus.NOT_REQUIRED,
-            ShizukuStatus.READY,
-                -> Unit
+                -> send(GhostlockEffect.OpenShizuku)
+            ShizukuStatus.PERMISSION_REQUIRED -> repository.requestShizukuPermission()
+            ShizukuStatus.READY -> Unit
         }
     }
 
@@ -2777,6 +2799,16 @@ class GhostlockViewModel(
             runCatching { profileController.load(snapshot.kernelRelease) }.getOrNull()
         }
         val moduleState = withContext(Dispatchers.IO) { moduleFacts(loaded) }
+        val methodRequiresShizuku = snapshot.shizukuEnabled ||
+            loaded?.selectedRoute == Timer98260.BLOCK_KEY ||
+            (loaded?.hasProfile != true && SharkExploits.match(snapshot.kernelRelease) != null)
+        val liveShizukuStatus = if (snapshot.shizukuEnabled) {
+            snapshot.shizukuStatus
+        } else if (methodRequiresShizuku) {
+            withContext(Dispatchers.IO) { repository.shizukuShellStatus() }
+        } else {
+            snapshot.shizukuStatus
+        }
         kernelSnapshot = snapshot
         loaded?.let { resolvedProfile = it }
         mutableState.update {
@@ -2794,7 +2826,7 @@ class GhostlockViewModel(
                     ),
                     access = it.session.access.copy(
                         shizukuEnabled = snapshot.shizukuEnabled,
-                        shizukuStatus = snapshot.shizukuStatus,
+                        shizukuStatus = liveShizukuStatus,
                         shizukuInstalled = runCatching {
                             repository.shizukuInstalled()
                         }.getOrDefault(false),

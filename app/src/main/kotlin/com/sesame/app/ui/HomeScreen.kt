@@ -284,8 +284,31 @@ private fun statusCopy(state: SessionState, status: SupportStatus): StatusCopy {
         is SupportStatus.SecurityPatchUnsupported -> StatusCopy(
             kind = StatusKind.Action,
             title = stringResource(R.string.security_patch_unsupported_title),
-            summary = stringResource(R.string.security_patch_unsupported_summary, status.patchDate),
-            detail = stringResource(R.string.security_patch_unsupported_detail),
+            summary = stringResource(
+                if (status.cutoffMonth <= 8) {
+                    R.string.security_patch_unsupported_summary_aug
+                } else {
+                    R.string.security_patch_unsupported_summary_sep
+                },
+                status.patchDate,
+            ),
+            detail = stringResource(
+                if (status.cutoffMonth <= 8) {
+                    R.string.security_patch_unsupported_detail_aug
+                } else {
+                    R.string.security_patch_unsupported_detail_sep
+                },
+            ),
+            barLabel = stringResource(R.string.security_patch_unsupported_btn),
+            action = BarAction.Run,
+            barEnabled = false,
+        )
+
+        is SupportStatus.KernelVersionUnsupported -> StatusCopy(
+            kind = StatusKind.Action,
+            title = stringResource(R.string.kernel_version_unsupported_title),
+            summary = stringResource(R.string.kernel_version_unsupported_summary, status.fixedVersion),
+            detail = stringResource(R.string.kernel_version_unsupported_detail, shortRelease(status.kernelRelease)),
             barLabel = stringResource(R.string.security_patch_unsupported_btn),
             action = BarAction.Run,
             barEnabled = false,

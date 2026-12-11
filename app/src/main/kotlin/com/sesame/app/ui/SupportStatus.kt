@@ -4,6 +4,7 @@ import android.os.Build
 import com.sesame.app.data.DirtyfragStandalone
 import com.sesame.app.data.SharkExploits
 import com.sesame.app.domain.model.ShizukuStatus
+import com.sesame.app.data.profile.Timer98260
 import com.sesame.app.ui.state.SessionState
 
 /**
@@ -20,7 +21,8 @@ import com.sesame.app.ui.state.SessionState
  */
 sealed interface SupportStatus {
     data object Ready : SupportStatus
-    data class SecurityPatchUnsupported(val patchDate: String) : SupportStatus
+    data class SecurityPatchUnsupported(val patchDate: String, val cutoffMonth: Int = 8) : SupportStatus
+    data class KernelVersionUnsupported(val kernelRelease: String, val fixedVersion: String) : SupportStatus
     data class SharkReady(val label: String, val libName: String) : SupportStatus
     data class DirtyFragReady(val kmi: String) : SupportStatus
     data class AccessPending(
@@ -51,11 +53,54 @@ internal fun moduleBlockerOf(state: SessionState): ModuleBlocker? {
     }
 }
 
-internal fun isSecurityPatchBlocked(patch: String? = Build.VERSION.SECURITY_PATCH): Boolean {
+internal fun isSecurityPatchBlocked(
+    patch: String? = Build.VERSION.SECURITY_PATCH,
+    cutoffMonth: Int = 8,
+): Boolean {
     val parts = patch.orEmpty().trim().split('-')
     val year = parts.getOrNull(0)?.toIntOrNull() ?: return false
     val month = parts.getOrNull(1)?.toIntOrNull() ?: return false
-    return year > 2026 || (year == 2026 && month >= 8)
+    return year > 2026 || (year == 2026 && month >= cutoffMonth)
+}
+
+internal enum class ExploitFamily { GHOSTLOCK, DIRTYFRAG, SHARK }
+
+internal fun fixedKernelFloorFor(kernelRelease: String, family: ExploitFamily): String? {
+    val m = Regex("^(\\d+)\\.(\\d+)\\.(\\d+)").find(kernelRelease.trim()) ?: return null
+    val major = m.groupValues[1].toIntOrNull() ?: return null
+    val minor = m.groupValues[2].toIntOrNull() ?: return null
+    val patch = m.groupValues[3].toIntOrNull() ?: return null
+    val minFixed = when (family) {
+        ExploitFamily.DIRTYFRAG -> when (major to minor) {
+            5 to 10 -> 255
+            5 to 15 -> 205
+            6 to 1 -> 171
+            6 to 6 -> 138
+            6 to 12 -> 87
+            6 to 18 -> 28
+            7 to 0 -> 5
+            else -> null
+        }
+        ExploitFamily.GHOSTLOCK -> when (major to minor) {
+            5 to 10 -> 261
+            5 to 15 -> 212
+            6 to 1 -> 175
+            6 to 6 -> 140
+            6 to 12 -> 86
+            6 to 18 -> 27
+            7 to 0 -> 4
+            else -> null
+        }
+        ExploitFamily.SHARK -> when (major to minor) {
+            6 to 1 -> 191
+            6 to 6 -> 158
+            6 to 12 -> 112
+            6 to 18 -> 54
+            7 to 2 -> 8
+            else -> null
+        }
+    } ?: return null
+    return if (patch >= minFixed) "$major.$minor.$minFixed" else null
 }
 
 internal fun supportStatusOf(state: SessionState): SupportStatus = supportStatusOf(
@@ -66,33 +111,54 @@ internal fun supportStatusOf(state: SessionState): SupportStatus = supportStatus
     shizukuStatus = state.access.shizukuStatus,
     shizukuInstalled = state.access.shizukuInstalled,
     kernelRelease = state.device.kernelRelease,
+    selectedRoute = state.support.selectedRoute,
 )
 
-private fun supportStatusOf(
+internal fun supportStatusOf(
     hasProfile: Boolean,
     importedUnusable: Boolean,
     shizukuEnabled: Boolean,
     shizukuStatus: ShizukuStatus,
     shizukuInstalled: Boolean,
     kernelRelease: String = "",
+    selectedRoute: String? = null,
     securityPatch: String? = Build.VERSION.SECURITY_PATCH,
-): SupportStatus = when {
-    isSecurityPatchBlocked(securityPatch) -> SupportStatus.SecurityPatchUnsupported(securityPatch.orEmpty())
-    importedUnusable -> SupportStatus.SelectionUnusable
-    !hasProfile -> {
-        val shark = SharkExploits.match(kernelRelease)
-        if (shark != null) {
-            if (shizukuStatus != ShizukuStatus.READY) {
-                SupportStatus.AccessPending(shizukuStatus, shizukuInstalled)
-            } else {
-                SupportStatus.SharkReady(shark.kind.label, shark.libName)
-            }
-        } else {
-            val dfKmi = DirtyfragStandalone.matchKmi(kernelRelease)
-            if (dfKmi != null) SupportStatus.DirtyFragReady(dfKmi.label) else SupportStatus.Missing
+): SupportStatus {
+    val shark = if (!hasProfile) SharkExploits.match(kernelRelease) else null
+    val dfKmi = if (!hasProfile && shark == null) DirtyfragStandalone.matchKmi(kernelRelease) else null
+    val family = when {
+        hasProfile -> if (selectedRoute == Timer98260.BLOCK_KEY) ExploitFamily.SHARK else ExploitFamily.GHOSTLOCK
+        shark != null -> ExploitFamily.SHARK
+        dfKmi != null -> ExploitFamily.DIRTYFRAG
+        else -> null
+    }
+    if (family != null) {
+        val fixedFloor = fixedKernelFloorFor(kernelRelease, family)
+        if (fixedFloor != null) {
+            return SupportStatus.KernelVersionUnsupported(kernelRelease, fixedFloor)
+        }
+        val cutoffMonth = if (family == ExploitFamily.DIRTYFRAG) 8 else 9
+        if (isSecurityPatchBlocked(securityPatch, cutoffMonth)) {
+            return SupportStatus.SecurityPatchUnsupported(securityPatch.orEmpty(), cutoffMonth)
         }
     }
-    shizukuEnabled && shizukuStatus != ShizukuStatus.READY ->
-        SupportStatus.AccessPending(shizukuStatus, shizukuInstalled)
-    else -> SupportStatus.Ready
+    return when {
+        importedUnusable -> SupportStatus.SelectionUnusable
+        !hasProfile -> {
+            if (shark != null) {
+                if (shizukuStatus != ShizukuStatus.READY) {
+                    SupportStatus.AccessPending(shizukuStatus, shizukuInstalled)
+                } else {
+                    SupportStatus.SharkReady(shark.kind.label, shark.libName)
+                }
+            } else if (dfKmi != null) {
+                SupportStatus.DirtyFragReady(dfKmi.label)
+            } else {
+                SupportStatus.Missing
+            }
+        }
+        (shizukuEnabled || selectedRoute == Timer98260.BLOCK_KEY) && shizukuStatus != ShizukuStatus.READY ->
+            SupportStatus.AccessPending(shizukuStatus, shizukuInstalled)
+        else -> SupportStatus.Ready
+    }
 }

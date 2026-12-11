@@ -1,8 +1,11 @@
 package com.sesame.app.ui
 
 import com.sesame.app.domain.model.ShizukuStatus
+import com.sesame.app.data.SharkExploits
+import com.sesame.app.data.profile.Timer98260
 import com.sesame.app.ui.state.SessionState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SupportStatusTest {
@@ -110,6 +113,108 @@ class SupportStatusTest {
                     shizuku = ShizukuStatus.NOT_RUNNING,
                 ),
             ),
+        )
+    }
+
+    @Test
+    fun `timer route requires Shizuku even when toggle is off`() {
+        val status = supportStatusOf(
+            hasProfile = true,
+            importedUnusable = false,
+            shizukuEnabled = false,
+            shizukuStatus = ShizukuStatus.NOT_RUNNING,
+            shizukuInstalled = true,
+            selectedRoute = Timer98260.BLOCK_KEY,
+            securityPatch = "2026-07-05",
+        )
+        assertEquals(SupportStatus.AccessPending(ShizukuStatus.NOT_RUNNING, installed = true), status)
+    }
+
+    @Test
+    fun `DirtyFrag blocks August patch while GhostLock and Shark allow August and block September`() {
+        val dfBlocked = supportStatusOf(
+            hasProfile = false,
+            importedUnusable = false,
+            shizukuEnabled = false,
+            shizukuStatus = ShizukuStatus.NOT_REQUIRED,
+            shizukuInstalled = false,
+            kernelRelease = "6.6.100-android15-test",
+            securityPatch = "2026-08-01",
+        )
+        assertEquals(SupportStatus.SecurityPatchUnsupported("2026-08-01", cutoffMonth = 8), dfBlocked)
+
+        val glAugAllowed = supportStatusOf(
+            hasProfile = true,
+            importedUnusable = false,
+            shizukuEnabled = false,
+            shizukuStatus = ShizukuStatus.NOT_REQUIRED,
+            shizukuInstalled = false,
+            securityPatch = "2026-08-05",
+        )
+        assertEquals(SupportStatus.Ready, glAugAllowed)
+
+        val glSepBlocked = supportStatusOf(
+            hasProfile = true,
+            importedUnusable = false,
+            shizukuEnabled = false,
+            shizukuStatus = ShizukuStatus.NOT_REQUIRED,
+            shizukuInstalled = false,
+            securityPatch = "2026-09-01",
+        )
+        assertEquals(SupportStatus.SecurityPatchUnsupported("2026-09-01", cutoffMonth = 9), glSepBlocked)
+
+        val sharkRelease = SharkExploits.supportedReleases.first()
+        val sharkAug = supportStatusOf(
+            hasProfile = false,
+            importedUnusable = false,
+            shizukuEnabled = false,
+            shizukuStatus = ShizukuStatus.READY,
+            shizukuInstalled = true,
+            kernelRelease = sharkRelease,
+            securityPatch = "2026-08-05",
+        )
+        assertTrue(sharkAug is SupportStatus.SharkReady)
+
+        val sharkSep = supportStatusOf(
+            hasProfile = false,
+            importedUnusable = false,
+            shizukuEnabled = false,
+            shizukuStatus = ShizukuStatus.READY,
+            shizukuInstalled = true,
+            kernelRelease = sharkRelease,
+            securityPatch = "2026-09-01",
+        )
+        assertEquals(SupportStatus.SecurityPatchUnsupported("2026-09-01", cutoffMonth = 9), sharkSep)
+    }
+
+    @Test
+    fun `kernel version floor blocks patched DirtyFrag and GhostLock kernels`() {
+        val dfPatched = supportStatusOf(
+            hasProfile = false,
+            importedUnusable = false,
+            shizukuEnabled = false,
+            shizukuStatus = ShizukuStatus.NOT_REQUIRED,
+            shizukuInstalled = false,
+            kernelRelease = "6.6.138-android15-8-test",
+            securityPatch = "2026-07-05",
+        )
+        assertEquals(
+            SupportStatus.KernelVersionUnsupported("6.6.138-android15-8-test", "6.6.138"),
+            dfPatched,
+        )
+
+        val glPatched = supportStatusOf(
+            hasProfile = true,
+            importedUnusable = false,
+            shizukuEnabled = false,
+            shizukuStatus = ShizukuStatus.NOT_REQUIRED,
+            shizukuInstalled = false,
+            kernelRelease = "6.12.86-android16-5-test",
+            securityPatch = "2026-08-05",
+        )
+        assertEquals(
+            SupportStatus.KernelVersionUnsupported("6.12.86-android16-5-test", "6.12.86"),
+            glPatched,
         )
     }
 }
