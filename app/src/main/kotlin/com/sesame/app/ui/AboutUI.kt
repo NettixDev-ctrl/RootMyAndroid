@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -125,6 +126,13 @@ internal fun AboutScreen(onBack: () -> Unit) {
                     title = "Shark-en",
                     summary = "Раннеры 6.1–6.18 · kpgc10kai/Shark-en",
                     onClick = { uriHandler.openUri("https://github.com/kpgc10kai/Shark-en") },
+                )
+                ObsidianCardDivider()
+                ObsidianArrowRow(
+                    icon = Icons.Rounded.Timer,
+                    title = "TimerRoot",
+                    summary = "Профили CVE-2026-98260 · MVN123123123123123/TimerRoot",
+                    onClick = { uriHandler.openUri("https://github.com/MVN123123123123123/TimerRoot") },
                 )
             }
 
