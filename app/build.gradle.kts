@@ -14,7 +14,7 @@ plugins {
 layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("app"))
 
 val appName = "RootMyAndroid"
-val appVersionName = "2.0.1"
+val appVersionName = "2.1"
 
 val gitVersionCode = runCatching {
     providers.exec {
