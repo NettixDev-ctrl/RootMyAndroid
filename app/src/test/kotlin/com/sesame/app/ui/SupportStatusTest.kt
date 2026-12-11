@@ -164,27 +164,27 @@ class SupportStatusTest {
         assertEquals(SupportStatus.SecurityPatchUnsupported("2026-09-01", cutoffMonth = 9), glSepBlocked)
 
         val sharkRelease = SharkExploits.supportedReleases.first()
-        val sharkAug = supportStatusOf(
+        val sharkNov = supportStatusOf(
             hasProfile = false,
             importedUnusable = false,
             shizukuEnabled = false,
             shizukuStatus = ShizukuStatus.READY,
             shizukuInstalled = true,
             kernelRelease = sharkRelease,
-            securityPatch = "2026-08-05",
+            securityPatch = "2026-11-05",
         )
-        assertTrue(sharkAug is SupportStatus.SharkReady)
+        assertTrue(sharkNov is SupportStatus.SharkReady)
 
-        val sharkSep = supportStatusOf(
+        val sharkDec = supportStatusOf(
             hasProfile = false,
             importedUnusable = false,
             shizukuEnabled = false,
             shizukuStatus = ShizukuStatus.READY,
             shizukuInstalled = true,
             kernelRelease = sharkRelease,
-            securityPatch = "2026-09-01",
+            securityPatch = "2026-12-01",
         )
-        assertEquals(SupportStatus.SecurityPatchUnsupported("2026-09-01", cutoffMonth = 9), sharkSep)
+        assertEquals(SupportStatus.SecurityPatchUnsupported("2026-12-01", cutoffMonth = 12), sharkDec)
     }
 
     @Test

@@ -137,7 +137,11 @@ internal fun supportStatusOf(
         if (fixedFloor != null) {
             return SupportStatus.KernelVersionUnsupported(kernelRelease, fixedFloor)
         }
-        val cutoffMonth = if (family == ExploitFamily.DIRTYFRAG) 8 else 9
+        val cutoffMonth = when (family) {
+            ExploitFamily.DIRTYFRAG -> 8
+            ExploitFamily.GHOSTLOCK -> 9
+            ExploitFamily.SHARK -> 12
+        }
         if (isSecurityPatchBlocked(securityPatch, cutoffMonth)) {
             return SupportStatus.SecurityPatchUnsupported(securityPatch.orEmpty(), cutoffMonth)
         }

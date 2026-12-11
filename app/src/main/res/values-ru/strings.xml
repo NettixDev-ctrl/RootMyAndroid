@@ -58,8 +58,10 @@
     <string name="security_patch_unsupported_title">Патч безопасности не поддерживается</string>
     <string name="security_patch_unsupported_summary_aug">Обновление от %1$s (август 2026 и новее) уже закрывает уязвимость</string>
     <string name="security_patch_unsupported_summary_sep">Обновление от %1$s (сентябрь 2026 и новее) уже закрывает уязвимость</string>
+    <string name="security_patch_unsupported_summary_dec">Обновление от %1$s (декабрь 2026 и новее) уже закрывает уязвимость</string>
     <string name="security_patch_unsupported_detail_aug">Проверка безопасности · До июля 2026 включительно</string>
     <string name="security_patch_unsupported_detail_sep">Проверка безопасности · До августа 2026 включительно</string>
+    <string name="security_patch_unsupported_detail_dec">Проверка безопасности · До ноября 2026 включительно</string>
     <string name="security_patch_unsupported_btn">Не поддерживается</string>
     <string name="kernel_version_unsupported_title">Ядро уже пропатчено</string>
     <string name="kernel_version_unsupported_summary">Уязвимость закрыта начиная с Linux %1$s</string>

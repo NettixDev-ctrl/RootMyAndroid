@@ -285,18 +285,18 @@ private fun statusCopy(state: SessionState, status: SupportStatus): StatusCopy {
             kind = StatusKind.Action,
             title = stringResource(R.string.security_patch_unsupported_title),
             summary = stringResource(
-                if (status.cutoffMonth <= 8) {
-                    R.string.security_patch_unsupported_summary_aug
-                } else {
-                    R.string.security_patch_unsupported_summary_sep
+                when {
+                    status.cutoffMonth <= 8 -> R.string.security_patch_unsupported_summary_aug
+                    status.cutoffMonth == 9 -> R.string.security_patch_unsupported_summary_sep
+                    else -> R.string.security_patch_unsupported_summary_dec
                 },
                 status.patchDate,
             ),
             detail = stringResource(
-                if (status.cutoffMonth <= 8) {
-                    R.string.security_patch_unsupported_detail_aug
-                } else {
-                    R.string.security_patch_unsupported_detail_sep
+                when {
+                    status.cutoffMonth <= 8 -> R.string.security_patch_unsupported_detail_aug
+                    status.cutoffMonth == 9 -> R.string.security_patch_unsupported_detail_sep
+                    else -> R.string.security_patch_unsupported_detail_dec
                 },
             ),
             barLabel = stringResource(R.string.security_patch_unsupported_btn),

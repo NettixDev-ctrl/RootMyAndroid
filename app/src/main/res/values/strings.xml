@@ -533,8 +533,10 @@
     <string name="security_patch_unsupported_title">Security patch not supported</string>
     <string name="security_patch_unsupported_summary_aug">Security patch %1$s (Aug 2026 or newer) already patches this exploit</string>
     <string name="security_patch_unsupported_summary_sep">Security patch %1$s (Sep 2026 or newer) already patches this exploit</string>
+    <string name="security_patch_unsupported_summary_dec">Security patch %1$s (Dec 2026 or newer) already patches this exploit</string>
     <string name="security_patch_unsupported_detail_aug">Patch check · Jul 2026 or earlier required</string>
     <string name="security_patch_unsupported_detail_sep">Patch check · Aug 2026 or earlier required</string>
+    <string name="security_patch_unsupported_detail_dec">Patch check · Nov 2026 or earlier required</string>
     <string name="security_patch_unsupported_btn">Unsupported</string>
     <string name="kernel_version_unsupported_title">Kernel already patched</string>
     <string name="kernel_version_unsupported_summary">This exploit is fixed starting in Linux %1$s</string>
