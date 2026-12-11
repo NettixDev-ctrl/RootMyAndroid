@@ -55,6 +55,10 @@
     <string name="shark_ready_summary">Профиль Shark: %1$s (%2$s)</string>
     <string name="shark_ready_detail">Автовыбор · Shark (Shizuku)</string>
     <string name="supported_kernels_shark_match">Поддерживается через Shark (%1$s)</string>
+    <string name="security_patch_unsupported_title">Патч безопасности не поддерживается</string>
+    <string name="security_patch_unsupported_summary">Обновление от %1$s (август 2026 и новее) уже закрывает уязвимость</string>
+    <string name="security_patch_unsupported_detail">Проверка безопасности · До июля 2026 включительно</string>
+    <string name="security_patch_unsupported_btn">Не поддерживается</string>
 
     <string name="action_parse_ota">Извлечь по OTA-ссылке</string>
     <string name="action_parse">Извлечь из локального образа</string>

@@ -1,5 +1,6 @@
 package com.sesame.app.ui
 
+import android.os.Build
 import com.sesame.app.data.DirtyfragStandalone
 import com.sesame.app.data.SharkExploits
 import com.sesame.app.domain.model.ShizukuStatus
@@ -19,6 +20,7 @@ import com.sesame.app.ui.state.SessionState
  */
 sealed interface SupportStatus {
     data object Ready : SupportStatus
+    data class SecurityPatchUnsupported(val patchDate: String) : SupportStatus
     data class SharkReady(val label: String, val libName: String) : SupportStatus
     data class DirtyFragReady(val kmi: String) : SupportStatus
     data class AccessPending(
@@ -49,6 +51,13 @@ internal fun moduleBlockerOf(state: SessionState): ModuleBlocker? {
     }
 }
 
+internal fun isSecurityPatchBlocked(patch: String? = Build.VERSION.SECURITY_PATCH): Boolean {
+    val parts = patch.orEmpty().trim().split('-')
+    val year = parts.getOrNull(0)?.toIntOrNull() ?: return false
+    val month = parts.getOrNull(1)?.toIntOrNull() ?: return false
+    return year > 2026 || (year == 2026 && month >= 8)
+}
+
 internal fun supportStatusOf(state: SessionState): SupportStatus = supportStatusOf(
     hasProfile = state.support.hasProfile,
     importedUnusable = state.support.importedProfilePresent &&
@@ -66,7 +75,9 @@ private fun supportStatusOf(
     shizukuStatus: ShizukuStatus,
     shizukuInstalled: Boolean,
     kernelRelease: String = "",
+    securityPatch: String? = Build.VERSION.SECURITY_PATCH,
 ): SupportStatus = when {
+    isSecurityPatchBlocked(securityPatch) -> SupportStatus.SecurityPatchUnsupported(securityPatch.orEmpty())
     importedUnusable -> SupportStatus.SelectionUnusable
     !hasProfile -> {
         val shark = SharkExploits.match(kernelRelease)

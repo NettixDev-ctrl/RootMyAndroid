@@ -530,4 +530,8 @@
     <string name="shark_ready_summary">Shark profile: %1$s (%2$s)</string>
     <string name="shark_ready_detail">Auto-selected · Shark (Shizuku)</string>
     <string name="supported_kernels_shark_match">Supported via Shark (%1$s)</string>
+    <string name="security_patch_unsupported_title">Security patch not supported</string>
+    <string name="security_patch_unsupported_summary">Security patch %1$s (Aug 2026 or newer) already patches this exploit</string>
+    <string name="security_patch_unsupported_detail">Patch check · Jul 2026 or earlier required</string>
+    <string name="security_patch_unsupported_btn">Unsupported</string>
 </resources>

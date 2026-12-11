@@ -1369,6 +1369,7 @@ class GhostlockViewModel(
 
     fun onRun() {
         val status = supportStatusOf(state.value.session)
+        if (status is SupportStatus.SecurityPatchUnsupported) return
         when {
             resolvedProfile?.selectedRoute == Timer98260.BLOCK_KEY -> onRunTimer()
             status is SupportStatus.SharkReady -> runSharkRoute()
