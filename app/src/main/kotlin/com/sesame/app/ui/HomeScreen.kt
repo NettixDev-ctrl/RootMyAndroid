@@ -314,6 +314,16 @@ private fun statusCopy(state: SessionState, status: SupportStatus): StatusCopy {
             barEnabled = false,
         )
 
+        is SupportStatus.SocUnsupported -> StatusCopy(
+            kind = StatusKind.Action,
+            title = stringResource(R.string.soc_unsupported_title),
+            summary = stringResource(R.string.soc_unsupported_summary, status.socName),
+            detail = stringResource(R.string.soc_unsupported_detail),
+            barLabel = stringResource(R.string.security_patch_unsupported_btn),
+            action = BarAction.Run,
+            barEnabled = false,
+        )
+
         SupportStatus.Ready -> StatusCopy(
             kind = StatusKind.Success,
             title = stringResource(R.string.kernel_supported),

@@ -23,6 +23,7 @@ sealed interface SupportStatus {
     data object Ready : SupportStatus
     data class SecurityPatchUnsupported(val patchDate: String, val cutoffMonth: Int = 8) : SupportStatus
     data class KernelVersionUnsupported(val kernelRelease: String, val fixedVersion: String) : SupportStatus
+    data class SocUnsupported(val socName: String) : SupportStatus
     data class SharkReady(val label: String, val libName: String) : SupportStatus
     data class DirtyFragReady(val kmi: String) : SupportStatus
     data class AccessPending(
@@ -51,6 +52,17 @@ internal fun moduleBlockerOf(state: SessionState): ModuleBlocker? {
         state.support.moduleManager == null -> ModuleBlocker.ManagerMissing
         else -> null
     }
+}
+
+internal fun isKirinSoc(
+    socName: String,
+    hardware: String = Build.HARDWARE.orEmpty(),
+    board: String = Build.BOARD.orEmpty(),
+): Boolean {
+    val combined = "$socName $hardware $board".lowercase()
+    return combined.contains("kirin") ||
+        combined.contains("hisilicon") ||
+        Regex("\\bhi(?:36|37|62|90|91|99)\\d{2}").containsMatchIn(combined)
 }
 
 internal fun isSecurityPatchBlocked(
@@ -112,6 +124,7 @@ internal fun supportStatusOf(state: SessionState): SupportStatus = supportStatus
     shizukuInstalled = state.access.shizukuInstalled,
     kernelRelease = state.device.kernelRelease,
     selectedRoute = state.support.selectedRoute,
+    socName = state.device.socName,
 )
 
 internal fun supportStatusOf(
@@ -122,8 +135,16 @@ internal fun supportStatusOf(
     shizukuInstalled: Boolean,
     kernelRelease: String = "",
     selectedRoute: String? = null,
+    socName: String = "",
     securityPatch: String? = Build.VERSION.SECURITY_PATCH,
+    hardware: String = Build.HARDWARE.orEmpty(),
+    board: String = Build.BOARD.orEmpty(),
 ): SupportStatus {
+    if (isKirinSoc(socName, hardware, board)) {
+        val label = socName.takeIf { it.isNotBlank() && it != "unknown" }
+            ?: hardware.ifBlank { "Kirin" }
+        return SupportStatus.SocUnsupported(label)
+    }
     val shark = if (!hasProfile) SharkExploits.match(kernelRelease) else null
     val dfKmi = if (!hasProfile && shark == null) DirtyfragStandalone.matchKmi(kernelRelease) else null
     val family = when {

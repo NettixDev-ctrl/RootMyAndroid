@@ -66,6 +66,9 @@
     <string name="kernel_version_unsupported_title">Ядро уже пропатчено</string>
     <string name="kernel_version_unsupported_summary">Уязвимость закрыта начиная с Linux %1$s</string>
     <string name="kernel_version_unsupported_detail">Проверка ядра · %1$s</string>
+    <string name="soc_unsupported_title">Процессор не поддерживается</string>
+    <string name="soc_unsupported_summary">Чипсеты HiSilicon Kirin (%1$s) не поддерживаются для временного root</string>
+    <string name="soc_unsupported_detail">Проверка SoC · Kirin заблокирован</string>
 
     <string name="action_parse_ota">Извлечь по OTA-ссылке</string>
     <string name="action_parse">Извлечь из локального образа</string>

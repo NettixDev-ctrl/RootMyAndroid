@@ -2284,7 +2284,9 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
     private fun resolveSocName(): String = listOf(
         systemProperty("ro.soc.manufacturer"),
         systemProperty("ro.soc.model"),
-    ).mapNotNull(::validDeviceName).joinToString(" ").ifBlank { "unknown" }
+    ).mapNotNull(::validDeviceName)
+        .joinToString(" ")
+        .ifBlank { firstValidProperty("ro.board.platform", "ro.hardware") ?: "unknown" }
 
     private fun firstValidProperty(vararg keys: String): String? = keys.asSequence().firstNotNullOfOrNull { validDeviceName(systemProperty(it)) }
 

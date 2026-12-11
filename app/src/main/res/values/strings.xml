@@ -541,4 +541,7 @@
     <string name="kernel_version_unsupported_title">Kernel already patched</string>
     <string name="kernel_version_unsupported_summary">This exploit is fixed starting in Linux %1$s</string>
     <string name="kernel_version_unsupported_detail">Kernel check · %1$s</string>
+    <string name="soc_unsupported_title">Processor not supported</string>
+    <string name="soc_unsupported_summary">HiSilicon Kirin (%1$s) is not supported for temporary root</string>
+    <string name="soc_unsupported_detail">SoC check · Kirin blocked</string>
 </resources>

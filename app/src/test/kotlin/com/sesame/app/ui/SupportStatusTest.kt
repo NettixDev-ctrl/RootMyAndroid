@@ -217,4 +217,42 @@ class SupportStatusTest {
             glPatched,
         )
     }
+
+    @Test
+    fun `Kirin processors are blocked while Snapdragon stays Ready`() {
+        val kirin = supportStatusOf(
+            hasProfile = true,
+            importedUnusable = false,
+            shizukuEnabled = false,
+            shizukuStatus = ShizukuStatus.NOT_REQUIRED,
+            shizukuInstalled = false,
+            socName = "HiSilicon Kirin 9000S",
+            securityPatch = "2026-07-05",
+        )
+        assertEquals(SupportStatus.SocUnsupported("HiSilicon Kirin 9000S"), kirin)
+
+        val kirinBoard = supportStatusOf(
+            hasProfile = false,
+            importedUnusable = false,
+            shizukuEnabled = false,
+            shizukuStatus = ShizukuStatus.NOT_REQUIRED,
+            shizukuInstalled = false,
+            kernelRelease = "5.10.100-android12",
+            socName = "unknown",
+            hardware = "kirin990",
+            securityPatch = "2026-07-05",
+        )
+        assertEquals(SupportStatus.SocUnsupported("kirin990"), kirinBoard)
+
+        val snapdragon = supportStatusOf(
+            hasProfile = true,
+            importedUnusable = false,
+            shizukuEnabled = false,
+            shizukuStatus = ShizukuStatus.NOT_REQUIRED,
+            shizukuInstalled = false,
+            socName = "Qualcomm SM8650",
+            securityPatch = "2026-07-05",
+        )
+        assertEquals(SupportStatus.Ready, snapdragon)
+    }
 }

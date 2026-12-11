@@ -1377,7 +1377,8 @@ class GhostlockViewModel(
     fun onRun() {
         val status = supportStatusOf(state.value.session)
         if (status is SupportStatus.SecurityPatchUnsupported ||
-            status is SupportStatus.KernelVersionUnsupported
+            status is SupportStatus.KernelVersionUnsupported ||
+            status is SupportStatus.SocUnsupported
         ) {
             return
         }
