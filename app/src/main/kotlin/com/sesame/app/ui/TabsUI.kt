@@ -301,7 +301,8 @@ internal fun SettingsTabScreen(
                     summary = kernelCatalogSummary.ifBlank { null },
                     onClick = onOpenSupportedKernels,
                 )
-                val showRoute = state.support.routeCandidates.size > 1 ||
+                val showRoute = state.support.hasProfile ||
+                    state.support.routeCandidates.isNotEmpty() ||
                     state.support.carrierCandidates.size > 1 ||
                     state.support.dirtyFragSelectable
                 if (showRoute) {

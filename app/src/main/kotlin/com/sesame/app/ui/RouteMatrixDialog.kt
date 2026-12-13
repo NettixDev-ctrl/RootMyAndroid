@@ -117,7 +117,11 @@ internal fun RouteMatrixContent(
     var draft by remember {
         mutableStateOf(
             RouteMatrixDraft(
-                backend = if (currentIsTimer) Timer98260.BLOCK_KEY else GhostLockBackend,
+                backend = if (currentIsTimer || (nativeRoutes.isEmpty() && timerCandidate != null)) {
+                    Timer98260.BLOCK_KEY
+                } else {
+                    GhostLockBackend
+                },
                 syscall = initialSyscall,
                 carrier = support.selectedCarrier?.takeIf { it in carriersOf(initialSyscall) }
                     ?: carriersOf(initialSyscall).firstOrNull(),
@@ -129,7 +133,8 @@ internal fun RouteMatrixContent(
     }
 
     Column(Modifier.fillMaxWidth()) {
-        BackendCard(
+        if (nativeRoutes.isNotEmpty()) {
+            BackendCard(
             selected = draft.backend == GhostLockBackend,
             onClick = { draft = draft.copy(backend = GhostLockBackend) },
         ) {
@@ -203,6 +208,7 @@ internal fun RouteMatrixContent(
                     },
                 )
             }
+        }
         }
 
         if (timerCandidate != null) {

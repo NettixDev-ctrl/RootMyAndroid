@@ -130,7 +130,8 @@ internal fun HomeScreen(
                 )
             }
 
-            val showRouteEntry = state.support.routeCandidates.size > 1 ||
+            val showRouteEntry = state.support.hasProfile ||
+                state.support.routeCandidates.isNotEmpty() ||
                 state.support.carrierCandidates.size > 1 ||
                 state.support.dirtyFragSelectable
             if (showRouteEntry) {
