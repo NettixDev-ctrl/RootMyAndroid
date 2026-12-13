@@ -131,7 +131,7 @@ class SupportStatusTest {
     }
 
     @Test
-    fun `DirtyFrag blocks August patch while GhostLock and Shark allow August and block September`() {
+    fun `DirtyFrag blocks August patch while other methods have no date cutoff`() {
         val dfBlocked = supportStatusOf(
             hasProfile = false,
             importedUnusable = false,
@@ -153,7 +153,7 @@ class SupportStatusTest {
         )
         assertEquals(SupportStatus.Ready, glAugAllowed)
 
-        val glSepBlocked = supportStatusOf(
+        val glSepAllowed = supportStatusOf(
             hasProfile = true,
             importedUnusable = false,
             shizukuEnabled = false,
@@ -161,7 +161,7 @@ class SupportStatusTest {
             shizukuInstalled = false,
             securityPatch = "2026-09-01",
         )
-        assertEquals(SupportStatus.SecurityPatchUnsupported("2026-09-01", cutoffMonth = 9), glSepBlocked)
+        assertEquals(SupportStatus.Ready, glSepAllowed)
 
         val sharkRelease = SharkExploits.supportedReleases.first()
         val sharkNov = supportStatusOf(
@@ -184,7 +184,18 @@ class SupportStatusTest {
             kernelRelease = sharkRelease,
             securityPatch = "2026-12-01",
         )
-        assertEquals(SupportStatus.SecurityPatchUnsupported("2026-12-01", cutoffMonth = 12), sharkDec)
+        assertTrue(sharkDec is SupportStatus.SharkReady)
+
+        val timerFuture = supportStatusOf(
+            hasProfile = true,
+            importedUnusable = false,
+            shizukuEnabled = false,
+            shizukuStatus = ShizukuStatus.READY,
+            shizukuInstalled = true,
+            selectedRoute = Timer98260.BLOCK_KEY,
+            securityPatch = "2027-01-01",
+        )
+        assertEquals(SupportStatus.Ready, timerFuture)
     }
 
     @Test
@@ -216,6 +227,21 @@ class SupportStatusTest {
             SupportStatus.KernelVersionUnsupported("6.12.86-android16-5-test", "6.12.86"),
             glPatched,
         )
+    }
+
+    @Test
+    fun `timer route is not checked against Shark kernel floors`() {
+        val status = supportStatusOf(
+            hasProfile = true,
+            importedUnusable = false,
+            shizukuEnabled = false,
+            shizukuStatus = ShizukuStatus.READY,
+            shizukuInstalled = true,
+            kernelRelease = "6.6.158-android15-test",
+            selectedRoute = Timer98260.BLOCK_KEY,
+            securityPatch = "2027-01-01",
+        )
+        assertEquals(SupportStatus.Ready, status)
     }
 
     @Test

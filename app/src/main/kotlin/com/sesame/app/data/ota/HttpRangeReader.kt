@@ -58,6 +58,7 @@ class HttpRangeReader(
         return@withContext try {
             val conn = openConnectionWithRedirects(url, mapOf("Range" to "bytes=0-0"))
             try {
+                if (conn.responseCode !in 200..299) return@withContext null
                 val contentRange = conn.getHeaderField("Content-Range")
                 if (contentRange != null) {
                     val slash = contentRange.lastIndexOf('/')
@@ -65,6 +66,7 @@ class HttpRangeReader(
                         contentRange.substring(slash + 1).trim().toLongOrNull()?.let { if (it > 0) return@withContext it }
                     }
                 }
+                if (conn.responseCode == 206) return@withContext null
                 val length = conn.contentLengthLong
                 if (length > 0) return@withContext length
                 null
@@ -80,7 +82,7 @@ class HttpRangeReader(
 
     suspend fun read(url: String, start: Long, size: Int): ByteArray? = withContext(Dispatchers.IO) {
         if (size == 0) return@withContext ByteArray(0)
-        if (size < 0 || start < 0) return@withContext null
+        if (size < 0 || start < 0 || start > Long.MAX_VALUE - (size - 1L)) return@withContext null
 
         return@withContext try {
             val end = start + size - 1
@@ -102,7 +104,7 @@ class HttpRangeReader(
                     if (count == -1) break
                     totalRead += count
                 }
-                if (totalRead == size) buffer else buffer.copyOf(totalRead)
+                if (totalRead == size) buffer else null
             } finally {
                 conn.disconnect()
             }

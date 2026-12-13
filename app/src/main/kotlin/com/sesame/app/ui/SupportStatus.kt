@@ -2,6 +2,7 @@ package com.sesame.app.ui
 
 import android.os.Build
 import com.sesame.app.data.DirtyfragStandalone
+import com.sesame.app.data.isDirtyfragPatchBlocked
 import com.sesame.app.data.SharkExploits
 import com.sesame.app.domain.model.ShizukuStatus
 import com.sesame.app.data.profile.Timer98260
@@ -63,16 +64,6 @@ internal fun isKirinSoc(
     return combined.contains("kirin") ||
         combined.contains("hisilicon") ||
         Regex("\\bhi(?:36|37|62|90|91|99)\\d{2}").containsMatchIn(combined)
-}
-
-internal fun isSecurityPatchBlocked(
-    patch: String? = Build.VERSION.SECURITY_PATCH,
-    cutoffMonth: Int = 8,
-): Boolean {
-    val parts = patch.orEmpty().trim().split('-')
-    val year = parts.getOrNull(0)?.toIntOrNull() ?: return false
-    val month = parts.getOrNull(1)?.toIntOrNull() ?: return false
-    return year > 2026 || (year == 2026 && month >= cutoffMonth)
 }
 
 internal enum class ExploitFamily { GHOSTLOCK, DIRTYFRAG, SHARK }
@@ -148,7 +139,7 @@ internal fun supportStatusOf(
     val shark = if (!hasProfile) SharkExploits.match(kernelRelease) else null
     val dfKmi = if (!hasProfile && shark == null) DirtyfragStandalone.matchKmi(kernelRelease) else null
     val family = when {
-        hasProfile -> if (selectedRoute == Timer98260.BLOCK_KEY) ExploitFamily.SHARK else ExploitFamily.GHOSTLOCK
+        hasProfile -> if (selectedRoute == Timer98260.BLOCK_KEY) null else ExploitFamily.GHOSTLOCK
         shark != null -> ExploitFamily.SHARK
         dfKmi != null -> ExploitFamily.DIRTYFRAG
         else -> null
@@ -158,13 +149,8 @@ internal fun supportStatusOf(
         if (fixedFloor != null) {
             return SupportStatus.KernelVersionUnsupported(kernelRelease, fixedFloor)
         }
-        val cutoffMonth = when (family) {
-            ExploitFamily.DIRTYFRAG -> 8
-            ExploitFamily.GHOSTLOCK -> 9
-            ExploitFamily.SHARK -> 12
-        }
-        if (isSecurityPatchBlocked(securityPatch, cutoffMonth)) {
-            return SupportStatus.SecurityPatchUnsupported(securityPatch.orEmpty(), cutoffMonth)
+        if (family == ExploitFamily.DIRTYFRAG && isDirtyfragPatchBlocked(securityPatch)) {
+            return SupportStatus.SecurityPatchUnsupported(securityPatch.orEmpty())
         }
     }
     return when {

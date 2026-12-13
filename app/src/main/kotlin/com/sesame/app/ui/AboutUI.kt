@@ -134,6 +134,13 @@ internal fun AboutScreen(onBack: () -> Unit) {
                     summary = "Профили CVE-2026-98260 · MVN123123123123123/TimerRoot",
                     onClick = { uriHandler.openUri("https://github.com/MVN123123123123123/TimerRoot") },
                 )
+                ObsidianCardDivider()
+                ObsidianArrowRow(
+                    icon = Icons.Rounded.Hub,
+                    title = "ExtractKit",
+                    summary = "Профили Honor/MagicOS (CVE-2026-98260) · qq2770355800/ExtractKit",
+                    onClick = { uriHandler.openUri("https://github.com/qq2770355800/ExtractKit") },
+                )
             }
 
             Spacer(Modifier.height(20.dp))

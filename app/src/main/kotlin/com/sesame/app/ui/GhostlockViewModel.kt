@@ -1807,11 +1807,8 @@ class GhostlockViewModel(
             session.support.selectedRoute == Timer98260.BLOCK_KEY ||
             (!session.support.hasProfile && SharkExploits.match(snapshot.kernelRelease) != null)
         if (!requiresShizuku) return
-        val liveStatus = if (snapshot.shizukuEnabled) {
-            snapshot.shizukuStatus
-        } else {
-            repository.shizukuShellStatus()
-        }
+        val isShark = !session.support.hasProfile && SharkExploits.match(snapshot.kernelRelease) != null
+        val liveStatus = if (isShark) repository.shizukuSharkStatus() else repository.shizukuShellStatus()
         when (liveStatus) {
             ShizukuStatus.NOT_RUNNING,
             ShizukuStatus.NOT_REQUIRED,
@@ -2800,10 +2797,13 @@ class GhostlockViewModel(
             runCatching { profileController.load(snapshot.kernelRelease) }.getOrNull()
         }
         val moduleState = withContext(Dispatchers.IO) { moduleFacts(loaded) }
+        val isShark = loaded?.hasProfile != true && SharkExploits.match(snapshot.kernelRelease) != null
         val methodRequiresShizuku = snapshot.shizukuEnabled ||
             loaded?.selectedRoute == Timer98260.BLOCK_KEY ||
-            (loaded?.hasProfile != true && SharkExploits.match(snapshot.kernelRelease) != null)
-        val liveShizukuStatus = if (snapshot.shizukuEnabled) {
+            isShark
+        val liveShizukuStatus = if (isShark) {
+            withContext(Dispatchers.IO) { repository.shizukuSharkStatus() }
+        } else if (snapshot.shizukuEnabled) {
             snapshot.shizukuStatus
         } else if (methodRequiresShizuku) {
             withContext(Dispatchers.IO) { repository.shizukuShellStatus() }
@@ -2897,6 +2897,7 @@ class GhostlockViewModel(
                 appendLog("parse error: ${error.message}")
                 appendLog("result: parse failed")
                 showNotice(R.string.parse_result_title, R.string.parse_failed)
+                markGenerationFailed()
             }
         }
     }
@@ -2919,6 +2920,7 @@ class GhostlockViewModel(
                 appendLog("parse error: ${error.message}")
                 appendLog("result: parse failed")
                 showNotice(R.string.parse_result_title, R.string.parse_failed)
+                markGenerationFailed()
             }
         }
     }
@@ -2947,6 +2949,7 @@ class GhostlockViewModel(
                 appendLog("parse error: ${error.message}")
                 appendLog("result: parse failed")
                 showNotice(R.string.parse_result_title, R.string.parse_failed)
+                markGenerationFailed()
             }
         }
     }

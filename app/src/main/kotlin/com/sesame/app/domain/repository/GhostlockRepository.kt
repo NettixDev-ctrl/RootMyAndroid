@@ -213,6 +213,8 @@ interface GhostlockRepository {
      */
     fun shizukuShellStatus(): ShizukuStatus
 
+    fun shizukuSharkStatus(): ShizukuStatus = shizukuShellStatus()
+
     /** Single authority for loading, editing and exporting profile config. */
     fun profileController(): ProfileConfigController
 

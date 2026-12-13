@@ -297,9 +297,9 @@ private fun FailedStep(state: SessionState, actions: GenerationActions) {
                 color = ObsidianColors.TextSecondary,
                 modifier = Modifier.padding(top = 6.dp),
             )
-            state.run.logLines.lastOrNull()?.let { line ->
+            state.run.logLines.takeLast(12).takeIf { it.isNotEmpty() }?.let { lines ->
                 Text(
-                    text = line.displayText(),
+                    text = lines.joinToString("\n") { it.displayText() },
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
                     color = ObsidianColors.TextMuted,

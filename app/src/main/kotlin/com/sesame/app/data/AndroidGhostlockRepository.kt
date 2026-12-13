@@ -346,6 +346,8 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
 
     override fun shizukuShellStatus(): ShizukuStatus = shizukuRunner.status()
 
+    override fun shizukuSharkStatus(): ShizukuStatus = shizukuRunner.crashAccessStatus()
+
     override suspend fun generateBugreport(): ImportedEvidence? {
         if (shizukuRunner.crashAccessStatus() == ShizukuStatus.PERMISSION_REQUIRED) {
             withContext(Dispatchers.Main) { shizukuRunner.requestPermission() }
@@ -1738,7 +1740,10 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
                 val decision = PipelineResolver.resolve(
                     effectiveOrder,
                     ghostlock = { null },
-                    dirtyfrag = {
+                    dirtyfrag = dirtyfrag@ {
+                        if (isDirtyfragPatchBlocked(Build.VERSION.SECURITY_PATCH)) {
+                            return@dirtyfrag "security patch ${Build.VERSION.SECURITY_PATCH} is August 2026 or newer"
+                        }
                         val rom = DirtyfragPlan.preflight(
                             appContext,
                             File("/system/lib64/libc++.so"),
