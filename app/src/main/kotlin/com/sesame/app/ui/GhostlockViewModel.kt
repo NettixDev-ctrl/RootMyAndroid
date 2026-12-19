@@ -3445,6 +3445,12 @@ class GhostlockViewModel(
                  * failed. A profile saved without its measured stride cannot be
                  * imported or run, so end on the failed step — never the save
                  * step, which would hand the user a dead profile. */
+                if (result.missing.isNotEmpty()) {
+                    appendLog(
+                        "warning: missing ${result.missing.joinToString()}; " +
+                            "non-BTF/5.4 kernels require platform image or manual offsets",
+                    )
+                }
                 appendLog("result: stride probe failed: ${step.reason}; no profile generated")
                 mutableState.update {
                     it.copy(session = it.session.copy(run = it.session.run.copy(sheetVisible = false)))
