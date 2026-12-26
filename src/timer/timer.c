@@ -31,7 +31,10 @@
  * runtime; the tracefs metadata files are not readable from the shell domain.
  */
 #define _GNU_SOURCE
-/* Android Bionic on ARM64 aborts at startup (SIGABRT / 134) if PT_TLS p_align < 64. */
+/* Android Bionic on ARM64 aborts at startup (SIGABRT / 134) if PT_TLS p_align < 64.
+ * The build must also pass -fno-emulated-tls: with Clang's default emulated TLS
+ * this variable lands in __emutls_v.* (.bss), not in PT_TLS, and the segment
+ * stays at alignment 8. */
 __attribute__((aligned(64), used)) static _Thread_local char _bionic_tls_align_pad[64];
 #include <stdio.h>
 #include <stdarg.h>

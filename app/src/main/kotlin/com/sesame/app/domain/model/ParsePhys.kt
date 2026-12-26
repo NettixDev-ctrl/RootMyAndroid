@@ -7,6 +7,7 @@ internal data class PhysPromptState(
     val mediaTek: Boolean,
     val qualcomm: Boolean,
     val physSource: String?,
+    val loadPresent: Boolean,
     val offsetPresent: Boolean,
     val vendorBootOffered: Boolean,
     val xblOffered: Boolean,
@@ -27,8 +28,9 @@ internal fun sourceSuppliesLoad(source: String?): Boolean {
 /**
  * The next image to offer, or null when the platform cannot supply anything
  * more:
- * - MediaTek: the DRAM base must come from vendor_boot's DTB; when it is still
- *   absent, ask for vendor_boot once, then dtbo.
+ * - MediaTek: the kernel physical load and DRAM base must come from
+ *   vendor_boot/dtbo; when either is still absent, ask for vendor_boot once,
+ *   then dtbo.
  * - Qualcomm: the load must come from xbl_config/uefi; ask for xbl once, then
  *   uefi.
  * - Other SoCs: nothing is recommended (the extractor derives what it can).
@@ -36,7 +38,7 @@ internal fun sourceSuppliesLoad(source: String?): Boolean {
 internal fun nextPhysImage(state: PhysPromptState): PhysImage? {
     if (state.mediaTek) {
         return when {
-            state.offsetPresent -> null
+            state.loadPresent && state.offsetPresent -> null
             !state.vendorBootOffered -> PhysImage.VENDOR_BOOT
             !state.dtboOffered -> PhysImage.DTBO
             else -> null

@@ -2,7 +2,6 @@ package com.sesame.app.ui
 
 import android.os.Build
 import com.sesame.app.data.DirtyfragStandalone
-import com.sesame.app.data.isDirtyfragPatchBlocked
 import com.sesame.app.data.SharkExploits
 import com.sesame.app.domain.model.ShizukuStatus
 import com.sesame.app.data.profile.Timer98260
@@ -22,7 +21,6 @@ import com.sesame.app.ui.state.SessionState
  */
 sealed interface SupportStatus {
     data object Ready : SupportStatus
-    data class SecurityPatchUnsupported(val patchDate: String, val cutoffMonth: Int = 8) : SupportStatus
     data class KernelVersionUnsupported(val kernelRelease: String, val fixedVersion: String) : SupportStatus
     data class SocUnsupported(val socName: String) : SupportStatus
     data class SharkReady(val label: String, val libName: String) : SupportStatus
@@ -33,6 +31,7 @@ sealed interface SupportStatus {
         val installed: Boolean = true,
     ) : SupportStatus
     data object Missing : SupportStatus
+    data object ProfileInvalid : SupportStatus
     data object SelectionUnusable : SupportStatus
 }
 
@@ -110,6 +109,7 @@ internal fun supportStatusOf(state: SessionState): SupportStatus = supportStatus
     hasProfile = state.support.hasProfile,
     importedUnusable = state.support.importedProfilePresent &&
         (!state.support.hasProfile || state.support.profileInvalid),
+    profileInvalid = state.support.profileInvalid,
     shizukuEnabled = state.access.shizukuEnabled,
     shizukuStatus = state.access.shizukuStatus,
     shizukuInstalled = state.access.shizukuInstalled,
@@ -121,13 +121,13 @@ internal fun supportStatusOf(state: SessionState): SupportStatus = supportStatus
 internal fun supportStatusOf(
     hasProfile: Boolean,
     importedUnusable: Boolean,
+    profileInvalid: Boolean = false,
     shizukuEnabled: Boolean,
     shizukuStatus: ShizukuStatus,
     shizukuInstalled: Boolean,
     kernelRelease: String = "",
     selectedRoute: String? = null,
     socName: String = "",
-    securityPatch: String? = Build.VERSION.SECURITY_PATCH,
     hardware: String = Build.HARDWARE.orEmpty(),
     board: String = Build.BOARD.orEmpty(),
 ): SupportStatus {
@@ -149,12 +149,10 @@ internal fun supportStatusOf(
         if (fixedFloor != null) {
             return SupportStatus.KernelVersionUnsupported(kernelRelease, fixedFloor)
         }
-        if (family == ExploitFamily.DIRTYFRAG && isDirtyfragPatchBlocked(securityPatch)) {
-            return SupportStatus.SecurityPatchUnsupported(securityPatch.orEmpty())
-        }
     }
     return when {
         importedUnusable -> SupportStatus.SelectionUnusable
+        profileInvalid -> SupportStatus.ProfileInvalid
         !hasProfile -> {
             if (shark != null) {
                 if (shizukuStatus != ShizukuStatus.READY) {

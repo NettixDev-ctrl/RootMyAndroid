@@ -282,35 +282,12 @@ private fun statusCopy(state: SessionState, status: SupportStatus): StatusCopy {
         )
     }
     return when (status) {
-        is SupportStatus.SecurityPatchUnsupported -> StatusCopy(
-            kind = StatusKind.Action,
-            title = stringResource(R.string.security_patch_unsupported_title),
-            summary = stringResource(
-                when {
-                    status.cutoffMonth <= 8 -> R.string.security_patch_unsupported_summary_aug
-                    status.cutoffMonth == 9 -> R.string.security_patch_unsupported_summary_sep
-                    else -> R.string.security_patch_unsupported_summary_dec
-                },
-                status.patchDate,
-            ),
-            detail = stringResource(
-                when {
-                    status.cutoffMonth <= 8 -> R.string.security_patch_unsupported_detail_aug
-                    status.cutoffMonth == 9 -> R.string.security_patch_unsupported_detail_sep
-                    else -> R.string.security_patch_unsupported_detail_dec
-                },
-            ),
-            barLabel = stringResource(R.string.security_patch_unsupported_btn),
-            action = BarAction.Run,
-            barEnabled = false,
-        )
-
         is SupportStatus.KernelVersionUnsupported -> StatusCopy(
             kind = StatusKind.Action,
             title = stringResource(R.string.kernel_version_unsupported_title),
             summary = stringResource(R.string.kernel_version_unsupported_summary, status.fixedVersion),
             detail = stringResource(R.string.kernel_version_unsupported_detail, shortRelease(status.kernelRelease)),
-            barLabel = stringResource(R.string.security_patch_unsupported_btn),
+            barLabel = stringResource(R.string.unsupported_btn),
             action = BarAction.Run,
             barEnabled = false,
         )
@@ -320,7 +297,7 @@ private fun statusCopy(state: SessionState, status: SupportStatus): StatusCopy {
             title = stringResource(R.string.soc_unsupported_title),
             summary = stringResource(R.string.soc_unsupported_summary, status.socName),
             detail = stringResource(R.string.soc_unsupported_detail),
-            barLabel = stringResource(R.string.security_patch_unsupported_btn),
+            barLabel = stringResource(R.string.unsupported_btn),
             action = BarAction.Run,
             barEnabled = false,
         )
@@ -359,6 +336,15 @@ private fun statusCopy(state: SessionState, status: SupportStatus): StatusCopy {
             detail = detail,
             barLabel = stringResource(R.string.home_action_shizuku),
             action = BarAction.Shizuku,
+        )
+
+        SupportStatus.ProfileInvalid -> StatusCopy(
+            kind = StatusKind.Action,
+            title = stringResource(R.string.profile_invalid_title),
+            summary = stringResource(R.string.profile_invalid_summary),
+            detail = detail,
+            barLabel = stringResource(R.string.home_action_generate),
+            action = BarAction.Generate,
         )
 
         SupportStatus.SelectionUnusable -> StatusCopy(

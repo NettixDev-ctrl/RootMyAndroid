@@ -429,7 +429,8 @@
     <string name="gen_generated">Profile generated</string>
     <string name="gen_save_hint">Save the file first; it takes effect only after you load it.</string>
     <string name="gen_save">Save to file</string>
-    <string name="gen_failed_hint">No profile was generated; check the input and retry.</string>
+    <string name="gen_failed_title">Profile not generated</string>
+    <string name="gen_failed_hint">No profile was generated; check the input and retry. The log below names the reason.</string>
     <string name="gen_retry">Start over</string>
     <string name="gen_source_hint">The required images are determined after you choose.</string>
     <string name="gen_local_summary">boot.img · ota.zip · vendor_boot · dtbo</string>
@@ -530,18 +531,13 @@
     <string name="shark_ready_summary">Shark profile: %1$s (%2$s)</string>
     <string name="shark_ready_detail">Auto-selected · Shark (Shizuku)</string>
     <string name="supported_kernels_shark_match">Supported via Shark (%1$s)</string>
-    <string name="security_patch_unsupported_title">Security patch not supported</string>
-    <string name="security_patch_unsupported_summary_aug">Security patch %1$s (Aug 2026 or newer) already patches this exploit</string>
-    <string name="security_patch_unsupported_summary_sep">Security patch %1$s (Sep 2026 or newer) already patches this exploit</string>
-    <string name="security_patch_unsupported_summary_dec">Security patch %1$s (Dec 2026 or newer) already patches this exploit</string>
-    <string name="security_patch_unsupported_detail_aug">Patch check · Jul 2026 or earlier required</string>
-    <string name="security_patch_unsupported_detail_sep">Patch check · Aug 2026 or earlier required</string>
-    <string name="security_patch_unsupported_detail_dec">Patch check · Nov 2026 or earlier required</string>
-    <string name="security_patch_unsupported_btn">Unsupported</string>
     <string name="kernel_version_unsupported_title">Kernel already patched</string>
     <string name="kernel_version_unsupported_summary">This exploit is fixed starting in Linux %1$s</string>
     <string name="kernel_version_unsupported_detail">Kernel check · %1$s</string>
     <string name="soc_unsupported_title">Processor not supported</string>
     <string name="soc_unsupported_summary">HiSilicon Kirin (%1$s) is not supported for temporary root</string>
     <string name="soc_unsupported_detail">SoC check · Kirin blocked</string>
+    <string name="unsupported_btn">Unsupported</string>
+    <string name="profile_invalid_title">Profile not usable</string>
+    <string name="profile_invalid_summary">The selected profile is missing required fields for this device. Generate a profile from its boot image.</string>
 </resources>

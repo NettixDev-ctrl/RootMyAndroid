@@ -523,6 +523,31 @@ internal class AndroidProfileConfigController(
         ).toByteArray(Charsets.UTF_8)
     }
 
+    /**
+     * Why [nativeDocumentFor] refused the generated document, or null when it
+     * would render. The generation flow surfaces this instead of the opaque
+     * "probe document could not be rendered": a non-BTF 5.4 image produces a
+     * candidate with missing struct/cred fields, and the user needs to know
+     * which fields the platform image or manual offsets must supply.
+     */
+    fun nativeDocumentError(text: String, release: String): String? {
+        val entry = ProfileDocumentParser.entryForRelease(text, release, ::loadBundledInclude)
+            ?: return "no profile entry for $release"
+        val merged = runCatching { merge(release, entry) }.getOrElse { error ->
+            return "profile merge failed: ${error.message ?: error::class.simpleName}"
+        }
+        val errors = ProfileResolver.validateMerged(merged, requireStride = false)
+        if (errors.isNotEmpty()) {
+            val fields = errors.map { it.fieldPath }.distinct()
+            return "profile is incomplete: missing or invalid ${fields.joinToString()}"
+        }
+        return runCatching {
+            ProfileTransport.render(merged, route = routeNameOf(merged))
+        }.exceptionOrNull()?.let { error ->
+            "profile render failed: ${error.message ?: error::class.simpleName}"
+        }
+    }
+
     override suspend fun builtinReleases(): List<String> {
         val index = readIndex() ?: return emptyList()
         val profiles = index["profiles"].asValueList() ?: return emptyList()

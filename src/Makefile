@@ -69,8 +69,12 @@ HDRS := $(wildcard core/*.h core/*.hpp core/*/*.h core/*/*.hpp)
 HANDOFF_SH := core/handoff/handoff.sh
 HANDOFF_HDR := $(NATIVE_BUILD_DIR)/handoff_script.h
 
-$(HANDOFF_HDR): $(HANDOFF_SH) Makefile
-	@true
+$(HANDOFF_HDR): $(HANDOFF_SH) core/handoff/gen_header.awk Makefile
+	@mkdir -p $(dir $@)
+	@tr -d '\r' < $(HANDOFF_SH) > $@.sh
+	@sh -n $@.sh
+	@awk -f core/handoff/gen_header.awk $@.sh > $@
+	@rm -f $@.sh
 
 # --- compat carrier helper (AArch32) ---------------------------------------
 # A static armv7 executable shipped as libghostlock32.so beside the arm64
@@ -132,6 +136,7 @@ TIMER_CC := $(NDK_ROOT)/toolchains/llvm/prebuilt/$(PREBUILT)/bin/aarch64-linux-a
 TIMER_SRC := timer/timer.c timer/profile_fields.c core/profile/json.c core/vrko/vrko_tag.c
 TIMER_HDR := timer/profile_fields.h timer/kbuilds.h $(wildcard timer/kbuilds/*.h) core/profile/json.h core/vrko/vrko_tag.h
 TIMER_BIN := $(NATIVE_BUILD_DIR)/timer
+LLVM_READELF := $(NDK_ROOT)/toolchains/llvm/prebuilt/$(PREBUILT)/bin/llvm-readelf$(if $(filter Windows_NT,$(OS)),.exe,)
 
 .PHONY: all ghostlock dfprobe timer clean product
 
@@ -145,7 +150,12 @@ $(TIMER_BIN): $(TIMER_SRC) $(TIMER_HDR) $(HANDOFF_HDR) Makefile
 	@echo "Using timer compiler: $(TIMER_CC)"
 	@mkdir -p $(dir $@)
 	$(TIMER_CC) -O2 -g -Wall -Wextra -Wno-unused-parameter -static \
+	  -fno-emulated-tls \
 	  -Itimer -Icore -I$(NATIVE_BUILD_DIR) -o $@ $(TIMER_SRC) -lz -pthread
+	@tls=$$($(LLVM_READELF) -l $@ | awk '$$1=="TLS" {print $$NF}'); \
+	if [ -n "$$tls" ] && [ $$((tls)) -lt 64 ]; then \
+	  echo "timer: PT_TLS alignment $$tls < 64 (ARM64 Bionic needs >= 64)" >&2; exit 1; \
+	fi
 
 dfprobe: $(DFPROBE_BIN)
 

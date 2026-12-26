@@ -1376,9 +1376,9 @@ class GhostlockViewModel(
 
     fun onRun() {
         val status = supportStatusOf(state.value.session)
-        if (status is SupportStatus.SecurityPatchUnsupported ||
-            status is SupportStatus.KernelVersionUnsupported ||
-            status is SupportStatus.SocUnsupported
+        if (status is SupportStatus.KernelVersionUnsupported ||
+            status is SupportStatus.SocUnsupported ||
+            status is SupportStatus.ProfileInvalid
         ) {
             return
         }
@@ -1833,7 +1833,7 @@ class GhostlockViewModel(
                             }
 
                         else ->
-                            "result: the loaded profile has ${config.invalidPaths.size} invalid field(s)"
+                            "result: the loaded profile has ${config.invalidPaths.size} invalid field(s): ${config.invalidPaths.joinToString()}"
                     },
                 )
                 endOperation()
@@ -2763,6 +2763,7 @@ class GhostlockViewModel(
                     "stride: $value written into the profile (a root measurement is already stored)"
                 },
             )
+            appendLog("result: profile generated; export it to use it")
             finishGeneratedProfile(materialized, name, release)
             parse?.takeIf { it.missing.isNotEmpty() }?.let(::showMissingSidecarNotice)
         }
@@ -3152,6 +3153,7 @@ class GhostlockViewModel(
         mediaTek = isMediaTek(),
         qualcomm = isQualcomm(),
         physSource = result.physSource,
+        loadPresent = result.physLoadPresent,
         offsetPresent = result.physOffsetPresent,
         vendorBootOffered = physVendorBootOffered,
         xblOffered = physXblOffered,
@@ -3211,7 +3213,6 @@ class GhostlockViewModel(
         refreshSnapshot()
         result.route?.let { appendLog("route: $it") }
         appendLog("profile generated (98260 timer route only): ${result.releases.joinToString()}")
-        appendLog("result: profile generated; export it to use it")
         continueParsed(result.copy(documentText = document), document, skipStride = true)
     }
 
@@ -3231,8 +3232,7 @@ class GhostlockViewModel(
                 "anchor: " + it.removePrefix("info: ").removePrefix("warning: "),
             )
         }
-        appendLog("profile generated: ${result.releases.joinToString()}")
-        appendLog("result: profile generated; export it to use it")
+        appendLog("profile candidate generated: ${result.releases.joinToString()}")
         val options = result.options
         val feasibleRoutes = options?.routes?.count { it.verdict == OptionSuperset.Feasible } ?: 0
         /* The route stays a superset: every feasible branch is exported and the
@@ -3428,6 +3428,7 @@ class GhostlockViewModel(
                         "gcd=0x${strideProbe.gcd.toString(16)}, " +
                         "rounds=${strideProbe.rounds}, samples=${strideProbe.samples}",
                 )
+                appendLog("result: profile generated; confirm the stride to export it")
                 mutableState.update {
                     it.copy(
                         overlay = it.overlay.copy(stridePicker = StridePickerUiState(
@@ -3462,6 +3463,7 @@ class GhostlockViewModel(
             StrideStep.Save -> {
                 /* No stride picker: the save prompt takes over. Close the probe
                  * sheet first so the SAF activity is not left behind a modal. */
+                appendLog("result: profile generated; export it to use it")
                 mutableState.update { it.copy(session = it.session.copy(run = it.session.run.copy(sheetVisible = false))) }
                 finishGeneratedProfile(
                     exportDocument,

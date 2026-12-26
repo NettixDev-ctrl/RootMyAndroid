@@ -101,6 +101,7 @@ tasks.register<Exec>("buildGhostlockNative") {
         fileTree("src") { include("**/*.c", "**/*.h", "**/*.cpp", "**/*.hpp") },
         /* Embedded as a C string into the binary by the Makefile. */
         file("src/core/handoff/handoff.sh"),
+        file("src/core/handoff/gen_header.awk"),
         file("src/Makefile"),
     )
     outputs.file(file("build/native/ghostlock"))
@@ -154,6 +155,7 @@ tasks.register<Exec>("buildTimerTool") {
         /* The same embedded core as the native: a core change must rebuild
          * this tool too, or the packaged libtimer.so carries the old script. */
         file("src/core/handoff/handoff.sh"),
+        file("src/core/handoff/gen_header.awk"),
         file("src/Makefile"),
     )
     outputs.file(file("build/native/timer"))

@@ -1,11 +1,9 @@
 package com.sesame.app.ui
 
 import com.sesame.app.domain.model.ShizukuStatus
-import com.sesame.app.data.SharkExploits
 import com.sesame.app.data.profile.Timer98260
 import com.sesame.app.ui.state.SessionState
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SupportStatusTest {
@@ -94,6 +92,14 @@ class SupportStatusTest {
     }
 
     @Test
+    fun `a built-in profile with invalid fields is named, not Ready`() {
+        assertEquals(
+            SupportStatus.ProfileInvalid,
+            supportStatusOf(state(profileInvalid = true)),
+        )
+    }
+
+    @Test
     fun `a healthy imported copy stays Ready`() {
         assertEquals(
             SupportStatus.Ready,
@@ -125,77 +131,8 @@ class SupportStatusTest {
             shizukuStatus = ShizukuStatus.NOT_RUNNING,
             shizukuInstalled = true,
             selectedRoute = Timer98260.BLOCK_KEY,
-            securityPatch = "2026-07-05",
         )
         assertEquals(SupportStatus.AccessPending(ShizukuStatus.NOT_RUNNING, installed = true), status)
-    }
-
-    @Test
-    fun `DirtyFrag blocks August patch while other methods have no date cutoff`() {
-        val dfBlocked = supportStatusOf(
-            hasProfile = false,
-            importedUnusable = false,
-            shizukuEnabled = false,
-            shizukuStatus = ShizukuStatus.NOT_REQUIRED,
-            shizukuInstalled = false,
-            kernelRelease = "6.6.100-android15-test",
-            securityPatch = "2026-08-01",
-        )
-        assertEquals(SupportStatus.SecurityPatchUnsupported("2026-08-01", cutoffMonth = 8), dfBlocked)
-
-        val glAugAllowed = supportStatusOf(
-            hasProfile = true,
-            importedUnusable = false,
-            shizukuEnabled = false,
-            shizukuStatus = ShizukuStatus.NOT_REQUIRED,
-            shizukuInstalled = false,
-            securityPatch = "2026-08-05",
-        )
-        assertEquals(SupportStatus.Ready, glAugAllowed)
-
-        val glSepAllowed = supportStatusOf(
-            hasProfile = true,
-            importedUnusable = false,
-            shizukuEnabled = false,
-            shizukuStatus = ShizukuStatus.NOT_REQUIRED,
-            shizukuInstalled = false,
-            securityPatch = "2026-09-01",
-        )
-        assertEquals(SupportStatus.Ready, glSepAllowed)
-
-        val sharkRelease = SharkExploits.supportedReleases.first()
-        val sharkNov = supportStatusOf(
-            hasProfile = false,
-            importedUnusable = false,
-            shizukuEnabled = false,
-            shizukuStatus = ShizukuStatus.READY,
-            shizukuInstalled = true,
-            kernelRelease = sharkRelease,
-            securityPatch = "2026-11-05",
-        )
-        assertTrue(sharkNov is SupportStatus.SharkReady)
-
-        val sharkDec = supportStatusOf(
-            hasProfile = false,
-            importedUnusable = false,
-            shizukuEnabled = false,
-            shizukuStatus = ShizukuStatus.READY,
-            shizukuInstalled = true,
-            kernelRelease = sharkRelease,
-            securityPatch = "2026-12-01",
-        )
-        assertTrue(sharkDec is SupportStatus.SharkReady)
-
-        val timerFuture = supportStatusOf(
-            hasProfile = true,
-            importedUnusable = false,
-            shizukuEnabled = false,
-            shizukuStatus = ShizukuStatus.READY,
-            shizukuInstalled = true,
-            selectedRoute = Timer98260.BLOCK_KEY,
-            securityPatch = "2027-01-01",
-        )
-        assertEquals(SupportStatus.Ready, timerFuture)
     }
 
     @Test
@@ -207,7 +144,6 @@ class SupportStatusTest {
             shizukuStatus = ShizukuStatus.NOT_REQUIRED,
             shizukuInstalled = false,
             kernelRelease = "6.6.138-android15-8-test",
-            securityPatch = "2026-07-05",
         )
         assertEquals(
             SupportStatus.KernelVersionUnsupported("6.6.138-android15-8-test", "6.6.138"),
@@ -221,7 +157,6 @@ class SupportStatusTest {
             shizukuStatus = ShizukuStatus.NOT_REQUIRED,
             shizukuInstalled = false,
             kernelRelease = "6.12.86-android16-5-test",
-            securityPatch = "2026-08-05",
         )
         assertEquals(
             SupportStatus.KernelVersionUnsupported("6.12.86-android16-5-test", "6.12.86"),
@@ -239,7 +174,6 @@ class SupportStatusTest {
             shizukuInstalled = true,
             kernelRelease = "6.6.158-android15-test",
             selectedRoute = Timer98260.BLOCK_KEY,
-            securityPatch = "2027-01-01",
         )
         assertEquals(SupportStatus.Ready, status)
     }
@@ -253,7 +187,6 @@ class SupportStatusTest {
             shizukuStatus = ShizukuStatus.NOT_REQUIRED,
             shizukuInstalled = false,
             socName = "HiSilicon Kirin 9000S",
-            securityPatch = "2026-07-05",
         )
         assertEquals(SupportStatus.SocUnsupported("HiSilicon Kirin 9000S"), kirin)
 
@@ -266,7 +199,6 @@ class SupportStatusTest {
             kernelRelease = "5.10.100-android12",
             socName = "unknown",
             hardware = "kirin990",
-            securityPatch = "2026-07-05",
         )
         assertEquals(SupportStatus.SocUnsupported("kirin990"), kirinBoard)
 
@@ -277,7 +209,6 @@ class SupportStatusTest {
             shizukuStatus = ShizukuStatus.NOT_REQUIRED,
             shizukuInstalled = false,
             socName = "Qualcomm SM8650",
-            securityPatch = "2026-07-05",
         )
         assertEquals(SupportStatus.Ready, snapdragon)
     }

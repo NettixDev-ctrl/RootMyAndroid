@@ -55,14 +55,6 @@
     <string name="shark_ready_summary">Профиль Shark: %1$s (%2$s)</string>
     <string name="shark_ready_detail">Автовыбор · Shark (Shizuku)</string>
     <string name="supported_kernels_shark_match">Поддерживается через Shark (%1$s)</string>
-    <string name="security_patch_unsupported_title">Патч безопасности не поддерживается</string>
-    <string name="security_patch_unsupported_summary_aug">Обновление от %1$s (август 2026 и новее) уже закрывает уязвимость</string>
-    <string name="security_patch_unsupported_summary_sep">Обновление от %1$s (сентябрь 2026 и новее) уже закрывает уязвимость</string>
-    <string name="security_patch_unsupported_summary_dec">Обновление от %1$s (декабрь 2026 и новее) уже закрывает уязвимость</string>
-    <string name="security_patch_unsupported_detail_aug">Проверка безопасности · До июля 2026 включительно</string>
-    <string name="security_patch_unsupported_detail_sep">Проверка безопасности · До августа 2026 включительно</string>
-    <string name="security_patch_unsupported_detail_dec">Проверка безопасности · До ноября 2026 включительно</string>
-    <string name="security_patch_unsupported_btn">Не поддерживается</string>
     <string name="kernel_version_unsupported_title">Ядро уже пропатчено</string>
     <string name="kernel_version_unsupported_summary">Уязвимость закрыта начиная с Linux %1$s</string>
     <string name="kernel_version_unsupported_detail">Проверка ядра · %1$s</string>
@@ -430,8 +422,12 @@
     <string name="gen_generated">Профиль успешно собран</string>
     <string name="gen_save_hint">Сохраните файл профиля на устройство, затем загрузите его через меню или настройки.</string>
     <string name="gen_save">Сохранить профиль</string>
-    <string name="gen_failed_hint">Не удалось собрать профиль — проверьте выбранный образ и повторите попытку.</string>
+    <string name="gen_failed_title">Профиль не собран</string>
+    <string name="gen_failed_hint">Не удалось собрать профиль — проверьте выбранный образ и повторите попытку. Причина указана в журнале ниже.</string>
     <string name="gen_retry">Попробовать снова</string>
     <string name="gen_source_hint">Дополнительные разделы запрашиваются автоматически при необходимости.</string>
     <string name="gen_local_summary">boot.img · ota.zip · vendor_boot · dtbo</string>
+    <string name="unsupported_btn">Не поддерживается</string>
+    <string name="profile_invalid_title">Профиль не подходит</string>
+    <string name="profile_invalid_summary">В выбранном профиле не хватает обязательных полей для этого устройства. Сгенерируйте профиль из его boot.img.</string>
 </resources>

@@ -158,6 +158,12 @@ class GhostlockUserService(private val context: Context) : IGhostlockUserService
                         }
                         val exitCode = process.waitFor()
                         callback.onLog("<b> native exited code=$exitCode")
+                        if (exitCode == 137) {
+                            callback.onLog(
+                                "<s> hint: native was killed by SIGKILL (137) — likely LMK/OOM " +
+                                    "or a vendor anti-root guard; close background apps and retry",
+                            )
+                        }
                         Thread.sleep(200)
                         tailer.interrupt()
                         tailer.join(1000)
@@ -293,6 +299,10 @@ class GhostlockUserService(private val context: Context) : IGhostlockUserService
         }
         val binary = File(context.applicationInfo.nativeLibraryDir, "libtimer.so")
         require(binary.isFile) { "missing timer binary: ${binary.absolutePath}" }
+        TimerElfCheck.tlsAlignmentError(binary)?.let { error ->
+            callback.onLog("<s> error: $error")
+            return 1
+        }
         val workDir = File("/data/local/tmp/ghostlock-app").apply {
             require(isDirectory || mkdirs()) { "cannot create $absolutePath" }
         }

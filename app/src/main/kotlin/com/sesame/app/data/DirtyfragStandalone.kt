@@ -30,12 +30,13 @@ internal data class DirtyfragKmiEntry(
  * as an automatic fallback when no exact GhostLock profile matches the kernel.
  */
 internal object DirtyfragStandalone {
+    /* 6.1 is intentionally absent: its module panics on devices without the
+     * ROM modules, so DirtyFrag must not offer it. */
     val supportedKmis: List<DirtyfragKmiEntry> = listOf(
         DirtyfragKmiEntry(12, 5, 10),
         DirtyfragKmiEntry(13, 5, 10),
         DirtyfragKmiEntry(13, 5, 15),
         DirtyfragKmiEntry(14, 5, 15),
-        DirtyfragKmiEntry(14, 6, 1),
         DirtyfragKmiEntry(15, 6, 6),
         DirtyfragKmiEntry(16, 6, 12),
         DirtyfragKmiEntry(17, 6, 18),
@@ -87,6 +88,16 @@ internal object DirtyfragStandalone {
             return 2
         }
 
+        val kernelRelease = System.getProperty("os.version").orEmpty()
+        val kmi = matchKmi(kernelRelease)
+        if (kmi == null) {
+            onLog(
+                "ERROR: DirtyFrag does not support kernel $kernelRelease " +
+                    "(supported: ${supportedKmis.joinToString { it.label }})",
+            )
+            return 2
+        }
+
         val nativeDir = ctx.applicationInfo.nativeLibraryDir
         val bin = File(nativeDir, "libdfroot.so")
         if (!bin.exists()) {
@@ -94,20 +105,20 @@ internal object DirtyfragStandalone {
             return 2
         }
 
-        val managerApp = findManagerWithKsud(ctx, selectedManagerPackage)
-        if (managerApp == null) {
-            onLog("ERROR: no KernelSU manager with libksud.so found. Install KernelSU / KernelSU-Next.")
+        val manager = chooseManager(ctx, selectedManagerPackage, onLog)
+        if (manager == null) {
+            onLog("ERROR: no late-load capable KernelSU manager found. Install KernelSU / KernelSU-Next.")
             return 2
         }
-        onLog("manager: ${managerApp.packageName}")
+        onLog("manager: ${manager.packageName}")
 
         val deCtx = ctx.createDeviceProtectedStorageContext()
         deCtx.filesDir.mkdirs()
-        stageBin(deCtx, File(managerApp.nativeLibraryDir, "libksud.so"), "ksud")
+        stagePayload(deCtx, manager.path, "ksud")
         stageBin(deCtx, File(nativeDir, "libbootstrap.so"), "bootstrap")
         deCtx.getSharedPreferences("dfroot", Context.MODE_PRIVATE)
             .edit()
-            .putString("su_manager", managerApp.packageName)
+            .putString("su_manager", manager.packageName)
             .putBoolean("soft_reboot", false)
             .putBoolean("disable_modules", false)
             .commit()
@@ -129,19 +140,14 @@ internal object DirtyfragStandalone {
             .buildTransportModeTransform(loopback, spiObj)
 
         return try {
-            val isVivo = Build.MANUFACTURER.equals("vivo", ignoreCase = true) ||
-                Build.BRAND.equals("vivo", ignoreCase = true) ||
-                Build.BRAND.equals("iqoo", ignoreCase = true)
             val cmd = buildList {
                 add(bin.absolutePath)
                 add("--encap-port"); add(encapSock.port.toString())
                 add("--sender-port"); add(senderPort.toString())
                 add("--spi"); add(Integer.toUnsignedString(spiObj.spi))
                 add("--aes-key"); add(aesKey.joinToString("") { "%02x".format(it) })
-                if (isVivo) add("--vr-auto")
             }
-            val kmiLabel = matchKmi(System.getProperty("os.version").orEmpty())?.label ?: "auto"
-            onLog("exec: libdfroot.so (KMI=$kmiLabel${if (isVivo) ", vr-disarm=auto" else ""})")
+            onLog("exec: libdfroot.so (KMI=${kmi.label})")
             val proc = ProcessBuilder(cmd).redirectErrorStream(true).start()
             BufferedReader(InputStreamReader(proc.inputStream)).use { reader ->
                 var line: String? = reader.readLine()
@@ -163,6 +169,79 @@ internal object DirtyfragStandalone {
         return paths.any { File(it).exists() }
     }
 
+    private data class ManagerChoice(val packageName: String, val label: String, val path: String)
+
+    /**
+     * Picks a manager whose ksud can actually late-load, preferring the user's
+     * selection. On Samsung a stock KernelSU module can reboot a KDP/RKP/DEFEX
+     * kernel, so a Samsung-patched payload (diabl0w's `samsung-v*` build) wins
+     * over the selection; when only a stock manager is installed the run still
+     * proceeds with a warning instead of hiding the only available route.
+     */
+    private fun chooseManager(ctx: Context, preferred: String?, onLog: (String) -> Unit): ManagerChoice? {
+        val scanned = runCatching { ManagerScanner.scan(ctx).candidates }
+            .getOrDefault(emptyList())
+            .filter { !it.path.isNullOrBlank() }
+        val suitable = scanned.filter { it.suitable }
+        val pool = suitable.ifEmpty { scanned }
+        val samsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true) ||
+            Build.BRAND.equals("samsung", ignoreCase = true)
+        val samsungPatched = if (samsung) {
+            pool.filter { payloadLooksSamsung(it.path.orEmpty()) }
+        } else {
+            emptyList()
+        }
+        val chosen = when {
+            samsung && samsungPatched.isNotEmpty() ->
+                samsungPatched.firstOrNull { it.packageName == preferred } ?: samsungPatched.first()
+            else -> pool.firstOrNull { it.packageName == preferred } ?: pool.firstOrNull()
+        }
+        if (chosen != null) {
+            if (samsung && samsungPatched.isEmpty()) {
+                onLog(
+                    "warning: Samsung device with a stock KernelSU manager; stock KSU modules " +
+                        "can reboot Samsung 6.12 (KDP/RKP/DEFEX). Use a Samsung-patched KernelSU " +
+                        "build (diabl0w's KernelSU).",
+                )
+            }
+            return ManagerChoice(chosen.packageName, chosen.label, chosen.path.orEmpty())
+        }
+        val legacy = findManagerWithKsud(ctx, preferred) ?: return null
+        val path = File(legacy.nativeLibraryDir, "libksud.so").absolutePath
+        return ManagerChoice(legacy.packageName, legacy.packageName, path)
+    }
+
+    private fun payloadLooksSamsung(spec: String): Boolean {
+        if (spec.isBlank()) return false
+        val needle = "samsung-v".toByteArray(Charsets.US_ASCII)
+        return runCatching {
+            KsudPayload.open(spec)?.use { stream ->
+                val chunk = ByteArray(64 * 1024 + needle.size)
+                var keep = 0
+                while (true) {
+                    val read = stream.read(chunk, keep, 64 * 1024)
+                    if (read <= 0) break
+                    val length = keep + read
+                    for (i in 0..length - needle.size) {
+                        var hit = true
+                        for (j in needle.indices) {
+                            val b = chunk[i + j].toInt() and 0xff
+                            val lower = if (b in 'A'.code..'Z'.code) b + 32 else b
+                            if (lower != needle[j].toInt()) {
+                                hit = false
+                                break
+                            }
+                        }
+                        if (hit) return@use true
+                    }
+                    keep = minOf(needle.size - 1, length)
+                    System.arraycopy(chunk, length - keep, chunk, 0, keep)
+                }
+                false
+            } ?: false
+        }.getOrDefault(false)
+    }
+
     private fun findManagerWithKsud(ctx: Context, preferred: String?): ApplicationInfo? {
         val pm = ctx.packageManager
         val candidates = buildList {
@@ -180,6 +259,18 @@ internal object DirtyfragStandalone {
     private fun hasKsud(app: ApplicationInfo): Boolean {
         val dir = app.nativeLibraryDir ?: return false
         return File(dir, "libksud.so").exists()
+    }
+
+    private fun stagePayload(ctx: Context, spec: String, name: String) {
+        if (spec.isBlank()) throw IOException("$name payload path is empty")
+        val parent = ctx.filesDir.parentFile ?: ctx.filesDir
+        if (!parent.exists()) parent.mkdirs()
+        val dest = File(parent, name)
+        if (!KsudPayload.copyTo(spec, dest)) throw IOException("cannot read $spec")
+        dest.setReadable(true, false)
+        if (!dest.setExecutable(true, false)) {
+            throw IOException("setExecutable failed: ${dest.absolutePath}")
+        }
     }
 
     private fun stageBin(ctx: Context, src: File, name: String) {

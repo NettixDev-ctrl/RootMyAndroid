@@ -51,4 +51,90 @@ class TimerVerdictTest {
     fun ksuLoadedIsEnough() {
         assertTrue(TimerVerdict.rootedEvidence("KSU_LOADED"))
     }
+
+    @Test
+    fun parkedHitWithoutHandoffEvidenceDoesNotCount() {
+        val log = """
+            [+] child verify round=0 uid=0 euid=-128
+            [+] done; fake cred page held by this process, reboot to clean
+        """.trimIndent()
+        assertFalse(TimerVerdict.rootedEvidence(log))
+    }
+
+    @Test
+    fun workerExitZeroCounts() {
+        val log = """
+            [+] stage: worker exited with code 0; stage output after the restore was denied by SELinux
+            [+] done; fake cred page held by this process, reboot to clean
+        """.trimIndent()
+        assertTrue(TimerVerdict.rootedEvidence(log))
+    }
+
+    @Test
+    fun workerNonZeroExitVetoesTheParkedHit() {
+        val log = """
+            [+] stage: worker exited with code 9; stage output after the restore was denied by SELinux
+            [+] done; fake cred page held by this process, reboot to clean
+        """.trimIndent()
+        assertFalse(TimerVerdict.rootedEvidence(log))
+    }
+
+    @Test
+    fun workerKilledBySignalVetoesTheParkedHit() {
+        val log = """
+            [+] stage: worker killed by signal 11; stage output after the restore was denied by SELinux
+            [+] done; fake cred page held by this process, reboot to clean
+        """.trimIndent()
+        assertFalse(TimerVerdict.rootedEvidence(log))
+    }
+
+    @Test
+    fun kernelSuModuleLoadedCounts() {
+        val log = """
+            [+] KernelSU module loaded
+            [+] done; fake cred page held by this process, reboot to clean
+        """.trimIndent()
+        assertTrue(TimerVerdict.rootedEvidence(log))
+    }
+
+    @Test
+    fun kernelSuAlreadyLoadedCounts() {
+        val log = """
+            [+] KernelSU already loaded
+            [+] done; fake cred page held by this process, reboot to clean
+        """.trimIndent()
+        assertTrue(TimerVerdict.rootedEvidence(log))
+    }
+
+    @Test
+    fun kernelSuNotLoadedVetoesTheParkedHit() {
+        val log = """
+            [!] KernelSU module not loaded
+            [+] done; fake cred page held by this process, reboot to clean
+        """.trimIndent()
+        assertFalse(TimerVerdict.rootedEvidence(log))
+    }
+
+    @Test
+    fun vivoChildKilledBySignalVetoesTheParkedHit() {
+        val log = """
+            [fake] child uid=0 euid=-128; forking worker
+            [+] cred writes done, child released
+            [+] child context=u:r:shell:s0
+            [+] child exit status=0x9
+            [+] stage tail: enforce=0
+            [+] done; fake cred page held by this process, reboot to clean
+        """.trimIndent()
+        assertFalse(TimerVerdict.rootedEvidence(log))
+        assertFalse(TimerVerdict.rootedEvidence("KSU_LOADED\n$log"))
+    }
+
+    @Test
+    fun childExitZeroCounts() {
+        val log = """
+            [+] child exit status=0
+            [+] done; fake cred page held by this process, reboot to clean
+        """.trimIndent()
+        assertTrue(TimerVerdict.rootedEvidence(log))
+    }
 }

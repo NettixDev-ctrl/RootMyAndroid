@@ -67,6 +67,7 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import java.util.zip.ZipFile
 
 /** Android implementation of the domain repository. All platform I/O lives here. */
 class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
@@ -431,6 +432,7 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
         val optionsFile = File(filesDir, OptionsReportFileName)
         var tempBootFile: File? = null
         var tempXblFile: File? = null
+        var tempZipDir: File? = null
         return try {
             val binary = File(appContext.applicationInfo.nativeLibraryDir, ExtractBinaryName)
             if (!binary.isFile) return ParseResult.Failed(1, "missing native binary: ${binary.absolutePath}")
@@ -440,7 +442,12 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
              * going straight to the Rust extractor. */
             val isRemoteUrl = input.startsWith("http://", ignoreCase = true) ||
                 input.startsWith("https://", ignoreCase = true)
-            val (effectiveInput, effectiveXblPath) = if (isRemoteUrl) {
+            var effectiveInput = input
+            var effectiveXblPath = xblPath
+            var effectiveUefiPath = uefiPath
+            var effectiveVendorBootPath = vendorBootPath
+            var effectiveDtboPath = dtboPath
+            if (isRemoteUrl) {
                 val extracted = OtaPayloadExtractor.extractPartitions(
                     url = input,
                     workDir = filesDir,
@@ -448,11 +455,45 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
                 )
                 tempBootFile = extracted.bootFile
                 tempXblFile = extracted.xblConfigFile
-                Pair(extracted.bootFile.absolutePath, extracted.xblConfigFile?.absolutePath ?: xblPath)
+                effectiveInput = extracted.bootFile.absolutePath
+                effectiveXblPath = extracted.xblConfigFile?.absolutePath ?: xblPath
             } else {
-                Pair(input, xblPath)
+                val local = File(input)
+                if (LocalZipImages.isZip(local)) {
+                    val zip = runCatching { ZipFile(local) }.getOrNull()
+                    if (zip != null) {
+                        zip.use { archive ->
+                            if (!LocalZipImages.hasRootPayload(archive)) {
+                                val outDir = File(filesDir, "zip-images-${System.nanoTime()}")
+                                val images = LocalZipImages.extractBootImages(archive, outDir)
+                                if (images != null) {
+                                    tempZipDir = outDir
+                                    effectiveInput = images.boot.absolutePath
+                                    if (effectiveXblPath == null) {
+                                        effectiveXblPath = images.xblConfig?.absolutePath
+                                    }
+                                    if (effectiveUefiPath == null) {
+                                        effectiveUefiPath = images.uefi?.absolutePath
+                                    }
+                                    if (effectiveVendorBootPath == null) {
+                                        effectiveVendorBootPath = images.vendorBoot?.absolutePath
+                                    }
+                                    if (effectiveDtboPath == null) {
+                                        effectiveDtboPath = images.dtbo?.absolutePath
+                                    }
+                                    onLog("<k> extracted boot images from ZIP: boot.img")
+                                } else {
+                                    outDir.deleteRecursively()
+                                    onLog(
+                                        "<k> note: the ZIP has no payload.bin or boot.img; " +
+                                            "extract boot.img/vendor_boot.img/dtbo.img and select them",
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
-
             parsedFile.delete()
             feasibleFile.delete()
             optionsFile.delete()
@@ -477,17 +518,17 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
                     add("--xbl-config")
                     add(effectiveXblPath)
                 }
-                if (uefiPath != null) {
+                if (effectiveUefiPath != null) {
                     add("--uefi")
-                    add(uefiPath)
+                    add(effectiveUefiPath)
                 }
-                if (vendorBootPath != null) {
+                if (effectiveVendorBootPath != null) {
                     add("--vendor-boot")
-                    add(vendorBootPath)
+                    add(effectiveVendorBootPath)
                 }
-                if (dtboPath != null) {
+                if (effectiveDtboPath != null) {
                     add("--dtbo")
-                    add(dtboPath)
+                    add(effectiveDtboPath)
                 }
                 if (deviceKey != null) {
                     add("--device")
@@ -627,6 +668,7 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
             optionsFile.delete()
             tempBootFile?.delete()
             tempXblFile?.delete()
+            tempZipDir?.deleteRecursively()
         }
     }
 
@@ -638,7 +680,10 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
         /* The probe frame is the generated document, built in memory; nothing
          * is selected or stored (measured-db-plan §1). */
         val blob = profileController.nativeDocumentFor(documentText, release)
-            ?: return StrideProbeOutcome.Failed("the probe document could not be rendered")
+            ?: return StrideProbeOutcome.Failed(
+                profileController.nativeDocumentError(documentText, release)
+                    ?: "the probe document could not be rendered",
+            )
         val binary = File(appContext.applicationInfo.nativeLibraryDir, NativeBinaryName)
         if (!binary.isFile) return StrideProbeOutcome.Failed("the native probe binary is missing")
         val lines = mutableListOf<String>()
@@ -1741,9 +1786,6 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
                     effectiveOrder,
                     ghostlock = { null },
                     dirtyfrag = dirtyfrag@ {
-                        if (isDirtyfragPatchBlocked(Build.VERSION.SECURITY_PATCH)) {
-                            return@dirtyfrag "security patch ${Build.VERSION.SECURITY_PATCH} is August 2026 or newer"
-                        }
                         val rom = DirtyfragPlan.preflight(
                             appContext,
                             File("/system/lib64/libc++.so"),

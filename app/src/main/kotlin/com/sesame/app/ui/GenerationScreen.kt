@@ -286,7 +286,7 @@ private fun FailedStep(state: SessionState, actions: GenerationActions) {
     ) {
         Column {
             Text(
-                text = stringResource(R.string.parse_failed),
+                text = stringResource(R.string.gen_failed_title),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = ObsidianColors.AccentCoral,

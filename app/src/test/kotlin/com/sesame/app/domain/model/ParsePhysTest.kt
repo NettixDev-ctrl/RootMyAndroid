@@ -9,6 +9,7 @@ class ParsePhysTest {
         mediaTek: Boolean = false,
         qualcomm: Boolean = false,
         physSource: String? = null,
+        loadPresent: Boolean = false,
         offsetPresent: Boolean = false,
         vendorBootOffered: Boolean = false,
         xblOffered: Boolean = false,
@@ -18,6 +19,7 @@ class ParsePhysTest {
         mediaTek = mediaTek,
         qualcomm = qualcomm,
         physSource = physSource,
+        loadPresent = loadPresent,
         offsetPresent = offsetPresent,
         vendorBootOffered = vendorBootOffered,
         xblOffered = xblOffered,
@@ -26,7 +28,7 @@ class ParsePhysTest {
     )
 
     @Test
-    fun `mediatek asks for vendor_boot then dtbo until the offset is present`() {
+    fun `mediatek asks for vendor_boot then dtbo until both halves are present`() {
         assertEquals(PhysImage.VENDOR_BOOT, nextPhysImage(state(mediaTek = true)))
         assertEquals(
             PhysImage.DTBO,
@@ -35,7 +37,17 @@ class ParsePhysTest {
         assertNull(
             nextPhysImage(state(mediaTek = true, vendorBootOffered = true, dtboOffered = true)),
         )
-        assertNull(nextPhysImage(state(mediaTek = true, offsetPresent = true)))
+        assertNull(
+            nextPhysImage(state(mediaTek = true, loadPresent = true, offsetPresent = true)),
+        )
+        assertEquals(
+            PhysImage.VENDOR_BOOT,
+            nextPhysImage(state(mediaTek = true, loadPresent = true, offsetPresent = false)),
+        )
+        assertEquals(
+            PhysImage.VENDOR_BOOT,
+            nextPhysImage(state(mediaTek = true, loadPresent = false, offsetPresent = true)),
+        )
     }
 
     @Test
