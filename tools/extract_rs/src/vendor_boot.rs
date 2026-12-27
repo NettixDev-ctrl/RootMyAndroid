@@ -265,6 +265,66 @@ fn header_phys_offset(phys_load: u64) -> Result<Option<u64>> {
     }
 }
 
+const TASK_STRUCT_VENDOR_KEY: &[u8] = b"android_arch_task_struct_size=";
+
+/// Finds `android_arch_task_struct_size=<n>` in a vendor_boot cmdline,
+/// bootconfig trailer or DTB blob.  The key is optional: `None` means the
+/// firmware does not extend `task_struct`.
+pub fn task_struct_vendor_extension_from_bytes(data: &[u8]) -> Option<u64> {
+    let pos = data
+        .windows(TASK_STRUCT_VENDOR_KEY.len())
+        .position(|w| w == TASK_STRUCT_VENDOR_KEY)?;
+    let rest = &data[pos + TASK_STRUCT_VENDOR_KEY.len()..];
+    let end = rest.iter().take_while(|b| b.is_ascii_digit()).count();
+    if end == 0 {
+        return None;
+    }
+    std::str::from_utf8(&rest[..end]).ok()?.parse().ok()
+}
+
+/// Scans a vendor_boot.img (or dtbo.img) in chunks for the task_struct vendor
+/// extension.  The key can sit in the header cmdline, the DTB or the bootconfig
+/// trailer, so a byte scan is the reliable lookup.
+pub fn task_struct_vendor_extension(path: &Path) -> Result<Option<u64>> {
+    let mut file = File::open(path)?;
+    let mut buf = vec![0u8; 1 << 20];
+    let mut window: Vec<u8> = Vec::new();
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        window.extend_from_slice(&buf[..n]);
+        if let Some(pos) = window
+            .windows(TASK_STRUCT_VENDOR_KEY.len())
+            .position(|w| w == TASK_STRUCT_VENDOR_KEY)
+        {
+            let start = pos + TASK_STRUCT_VENDOR_KEY.len();
+            let mut end = start;
+            while end < window.len() && window[end].is_ascii_digit() {
+                end += 1;
+            }
+            if end > start && (end < window.len() || window.len() - start >= 32) {
+                if let Ok(value) = std::str::from_utf8(&window[start..end])
+                    .unwrap_or("")
+                    .parse::<u64>()
+                {
+                    return Ok(Some(value));
+                }
+            }
+            if end == window.len() && window.len() - start < 32 {
+                window = window[pos..].to_vec();
+                continue;
+            }
+        }
+        let keep = TASK_STRUCT_VENDOR_KEY.len().saturating_sub(1);
+        if window.len() > keep {
+            window = window[window.len() - keep..].to_vec();
+        }
+    }
+    Ok(task_struct_vendor_extension_from_bytes(&window))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -476,5 +536,19 @@ mod tests {
         image[2096..2100].copy_from_slice(&(MAX_HEADER_SIZE + 1).to_le_bytes());
         let err = parse_vendor_boot(&image).unwrap_err().to_string();
         assert!(err.contains("header_size"), "{err}");
+    }
+
+    #[test]
+    fn task_struct_vendor_extension_is_read_from_cmdline() {
+        let mut image = vendor_boot(0x4000_0000, 0, None);
+        let key = b"android_arch_task_struct_size=512";
+        image[28..28 + key.len()].copy_from_slice(key);
+        assert_eq!(task_struct_vendor_extension_from_bytes(&image), Some(512));
+    }
+
+    #[test]
+    fn task_struct_vendor_extension_absent_is_none() {
+        let image = vendor_boot(0x4000_0000, 0, None);
+        assert_eq!(task_struct_vendor_extension_from_bytes(&image), None);
     }
 }

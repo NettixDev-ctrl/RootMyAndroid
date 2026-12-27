@@ -35,7 +35,9 @@ use ghostlock_extract::symbols::{
 };
 use ghostlock_extract::timer;
 use ghostlock_extract::timer::facts::RuntimeFacts;
-use ghostlock_extract::vendor_boot::{PhysOffsetSource, recover_kernel_phys_from_vendor_boot};
+use ghostlock_extract::vendor_boot::{
+    PhysOffsetSource, recover_kernel_phys_from_vendor_boot, task_struct_vendor_extension,
+};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -500,6 +502,37 @@ fn run(cli: &Cli) -> Result<i32> {
         }
     }
 
+    // android_arch_task_struct_size extends task_struct_cachep's object size
+    // beyond BTF sizeof(task_struct).  It lives in the vendor_boot cmdline,
+    // DTB or bootconfig trailer (or dtbo); scan the supplied images for it.
+    let mut task_struct_vendor_ext: Option<u64> = None;
+    if let Some(vb) = &cli.vendor_boot {
+        match task_struct_vendor_extension(vb) {
+            Ok(Some(ext)) => {
+                eprintln!("info: vendor_boot; android_arch_task_struct_size={ext}");
+                task_struct_vendor_ext = Some(ext);
+            }
+            Ok(None) => {}
+            Err(err) => eprintln!(
+                "warning: vendor_boot task_struct extension scan failed: {err}"
+            ),
+        }
+    }
+    if task_struct_vendor_ext.is_none() {
+        if let Some(dtbo_path) = &cli.dtbo {
+            match task_struct_vendor_extension(dtbo_path) {
+                Ok(Some(ext)) => {
+                    eprintln!("info: dtbo; android_arch_task_struct_size={ext}");
+                    task_struct_vendor_ext = Some(ext);
+                }
+                Ok(None) => {}
+                Err(err) => eprintln!(
+                    "warning: dtbo task_struct extension scan failed: {err}"
+                ),
+            }
+        }
+    }
+
     let btf_at = boot.embedded_btf_at();
     let ks = resolve_kallsyms(
         &boot,
@@ -519,7 +552,13 @@ fn run(cli: &Cli) -> Result<i32> {
      * It is the only engine a CVE-2026-43499-refused image can still use, and
      * its fragment joins the shared kernel facts below. A timer failure is
      * logged and never fails the native derivation. */
-    let timer_analysis = analyze_timer(&boot, &ks, btf.as_ref(), cli)?;
+    let timer_analysis = analyze_timer(
+        &boot,
+        &ks,
+        btf.as_ref(),
+        cli,
+        task_struct_vendor_ext,
+    )?;
     let timer_endgame = timer::report::Endgame::parse(&cli.timer_endgame).ok_or_else(|| {
         ExtractError::new(format!(
             "--timer-endgame {}: expected real, fake or real,fake",
@@ -2019,6 +2058,7 @@ fn analyze_timer(
     ks: &Kallsyms,
     btf: Option<&Btf>,
     cli: &Cli,
+    task_struct_vendor_ext: Option<u64>,
 ) -> Result<Option<timer::Analysis>> {
     if cli.no_timer {
         return Ok(None);
@@ -2036,6 +2076,7 @@ fn analyze_timer(
         layout_template: timer_layout_template(boot, btf, cli),
         overrides: parse_timer_layout(&cli.timer_layout)?,
         runtime,
+        task_struct_vendor_ext,
     };
     match timer::derive::analyze(&boot.kernel, boot.release(), ks, btf, &options) {
         Ok(analysis) => Ok(Some(analysis)),

@@ -727,6 +727,8 @@ pub struct Options {
     pub overrides: BTreeMap<String, u64>,
     /// Runtime facts (the QEMU/device fact file).
     pub runtime: Option<RuntimeFacts>,
+    /// `android_arch_task_struct_size` from vendor_boot/dtbo, when set.
+    pub task_struct_vendor_ext: Option<u64>,
 }
 
 #[derive(Debug)]
@@ -1374,6 +1376,35 @@ pub fn analyze(
         } else {
             None
         };
+        if let Some(ext) = options.task_struct_vendor_ext {
+            if ext > 0 {
+                let supported = syms.rel("task_struct_vendor_size_setup").is_some()
+                    || analysis
+                        .config
+                        .get("CONFIG_GKI_DYNAMIC_TASK_STRUCT_SIZE")
+                        .map(|v| v == "y")
+                        .unwrap_or(false)
+                    || analysis
+                        .config
+                        .get("CONFIG_ARCH_WANTS_DYNAMIC_TASK_STRUCT")
+                        .map(|v| v == "y")
+                        .unwrap_or(false);
+                if supported {
+                    if let Some(sizes) = sizes.as_mut() {
+                        sizes.task_bytes = sizes.task_bytes.saturating_add(ext);
+                        sources.insert("task_alloc_size".to_string(), Source::Image);
+                        analysis.notes.push(format!(
+                            "task_struct vendor extension {ext:#x} from vendor_boot; task_alloc_size={:#x}",
+                            sizes.task_bytes
+                        ));
+                    }
+                } else {
+                    analysis.warnings.push(format!(
+                        "vendor_boot sets android_arch_task_struct_size={ext} but the kernel has no dynamic task_struct hook; ignoring"
+                    ));
+                }
+            }
+        }
         apply_overrides(&mut layout, &mut sizes, &mut cred, &options.overrides, &mut sources)?;
 
         // timer_node_off: the k_itimer `it` member starts with cpu_timer.node.
@@ -1492,14 +1523,16 @@ fn verify_runtime(analysis: &mut Analysis, runtime: &RuntimeFacts) -> Result<()>
                     sizes.task_bytes
                 )));
             }
-            if sizes.task_bytes == 0 {
+            if sizes.task_bytes == 0 || slab > sizes.task_bytes {
+                // The slab's objsize is the allocation side.  A firmware
+                // android_arch_task_struct_size extension makes it larger
+                // than the BTF sizeof(task_struct); the trace's bytes_req is
+                // the extended size, so the profile must carry it.
                 sizes.task_bytes = slab;
                 analysis
                     .sources
                     .insert("task_alloc_size".to_string(), Source::Slabinfo);
             } else if sizes.task_bytes == slab {
-                // The slab's objsize is the allocation side; it equals the
-                // struct size only when SLUB does not round.
                 analysis
                     .corroborated
                     .insert("task_alloc_size".to_string(), Source::Slabinfo);
