@@ -13,6 +13,20 @@ class DirtyfragStandaloneTest {
     }
 
     @Test
+    fun `known managers cover SukiSU KernelSU Next and ReSukiSU`() {
+        assertTrue(
+            DirtyfragStandalone.knownManagers.containsAll(
+                listOf(
+                    "com.sukisu.nova",
+                    "com.sukisu.ultra",
+                    "com.rifsxd.ksunext",
+                    "com.resukisu.resukisu",
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun `supported branches match their KMI`() {
         assertEquals(
             "android12-5.10",

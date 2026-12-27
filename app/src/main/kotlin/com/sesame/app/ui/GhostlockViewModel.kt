@@ -260,6 +260,7 @@ class GhostlockViewModel(
         override fun openLastRunLog() = onOpenLastRunLog()
         override fun exportReport() = onExportRunLog()
         override fun openAdvanced() = onOpenAdvanced()
+        override fun openManagerPicker() = onOpenManagerPicker()
         override fun openGeneration() = onOpenGeneration()
         override fun selectProfileFile() = onSelectProfileFile()
         override fun openParameters() = onOpenParameters()
@@ -2505,6 +2506,7 @@ class GhostlockViewModel(
                             "${candidate.label} (${candidate.packageName}) — ${candidate.verdict}"
                         },
                         leadingResId = R.string.manager_summary_auto,
+                        leadingCurrent = selected == null,
                         currentIndex = if (selectedIndex >= 0) selectedIndex else -1,
                     )),
                 )

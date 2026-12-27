@@ -45,6 +45,22 @@ class ManagerScannerTest {
     }
 
     @Test
+    fun `builtin managers include SukiSU KernelSU Next and ReSukiSU`() {
+        assertTrue(
+            ManagerScanner.BUILTIN.containsAll(
+                listOf(
+                    "com.sukisu.nova",
+                    "com.sukisu.nova.pr",
+                    "com.sukisu.ultra",
+                    "com.sukisu.ultra.pr",
+                    "com.rifsxd.ksunext",
+                    "com.resukisu.resukisu",
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun `resolve prefers the selected suitable package`() {
         val list = listOf(candidate("a"), candidate("b"))
         assertEquals("b", ManagerScanner.resolve(list, "b")?.packageName)

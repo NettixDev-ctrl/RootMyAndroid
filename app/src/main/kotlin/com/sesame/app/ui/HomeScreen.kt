@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,6 +58,7 @@ import com.sesame.app.data.profile.RouteCarriers
 import com.sesame.app.domain.model.ShizukuStatus
 import com.sesame.app.ui.state.HomeActions
 import com.sesame.app.ui.state.SessionState
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -93,12 +95,25 @@ internal fun HomeScreen(
         ) {
             Spacer(Modifier.height(ObsidianSpace.ScreenTop))
             Column(modifier = Modifier.staggeredEntrance(delayMillis = 0)) {
-                Text(
-                    text = deviceModel,
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = ObsidianColors.TextWhite,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = deviceModel,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ObsidianColors.TextWhite,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    ManagerSwitcherIcon(
+                        selectedManager = state.access.selectedManagerPackage,
+                        onClick = actions::openManagerPicker,
+                    )
+                }
                 if (androidBadge.isNotEmpty()) {
                     Row(
                         modifier = Modifier
@@ -180,7 +195,7 @@ internal fun HomeScreen(
                                 color = ObsidianColors.TextSecondary,
                             )
                             Spacer(Modifier.width(2.dp))
-                            top.yukonga.miuix.kmp.basic.Icon(
+                            Icon(
                                 imageVector = Icons.Rounded.ChevronRight,
                                 contentDescription = null,
                                 tint = ObsidianColors.TextMuted,
@@ -220,6 +235,47 @@ internal fun HomeScreen(
             modifier = Modifier
                 .staggeredEntrance(delayMillis = 125)
                 .padding(horizontal = ObsidianSpace.ScreenH, vertical = 14.dp),
+        )
+    }
+}
+
+@Composable
+private fun ManagerSwitcherIcon(
+    selectedManager: String?,
+    onClick: () -> Unit,
+) {
+    val manual = selectedManager != null
+    val tint by animateColorAsState(
+        targetValue = if (manual) ObsidianColors.TextSecondary else ObsidianColors.TextMuted,
+        animationSpec = tween(durationMillis = 220),
+        label = "managerSwitcherTint",
+    )
+    var turns by remember { mutableStateOf(0) }
+    val rotation by animateFloatAsState(
+        targetValue = turns * 180f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "managerSwitcherRotation",
+    )
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .bounceClick(pressedScale = 0.86f) {
+                turns += 1
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.SwapHoriz,
+            contentDescription = stringResource(R.string.manager_switcher_cd),
+            tint = tint,
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer { rotationZ = rotation },
         )
     }
 }

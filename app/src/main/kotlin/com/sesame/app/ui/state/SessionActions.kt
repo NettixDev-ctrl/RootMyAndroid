@@ -14,6 +14,7 @@ interface HomeActions {
     fun openLastRunLog()
     fun exportReport()
     fun openAdvanced()
+    fun openManagerPicker()
     fun openGeneration()
     fun selectProfileFile()
     fun openParameters()

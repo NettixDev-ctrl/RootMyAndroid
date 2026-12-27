@@ -40,6 +40,8 @@ sealed interface AppDialog {
         val grades: List<DialogChip?> = emptyList(),
         /** A leading row given as a string resource (the page option row). */
         val leadingResId: Int? = null,
+        /** Mark the leading row as the current choice (the manager picker's Auto). */
+        val leadingCurrent: Boolean = false,
         val currentIndex: Int = -1,
     ) : AppDialog
 

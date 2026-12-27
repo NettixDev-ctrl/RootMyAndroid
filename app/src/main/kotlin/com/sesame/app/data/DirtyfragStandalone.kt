@@ -42,10 +42,7 @@ internal object DirtyfragStandalone {
         DirtyfragKmiEntry(17, 6, 18),
     )
 
-    private val knownManagers = listOf(
-        "me.weishu.kernelsu",
-        "com.rifsxd.ksunext",
-        "com.sukisu.ultra",
+    internal val knownManagers = ManagerScanner.BUILTIN + listOf(
         "io.github.a13e300.ksuwebui",
         "me.bmax.apatch",
     )

@@ -20,10 +20,11 @@
         <package android:name="com.rifsxd.ksunext" />
         <package android:name="com.resukisu.resukisu" />
         <package android:name="org.bakasu.bakasu" />
-        <package android:name="com.kowx712.supermanager" />
-        <!-- Known-but-unusable probe target: its bundled ksud has no
-             late-load, so it is listed for the picker's truthful row. -->
+        <package android:name="com.sukisu.nova.pr" />
+        <package android:name="com.sukisu.nova" />
+        <package android:name="com.sukisu.ultra.pr" />
         <package android:name="com.sukisu.ultra" />
+        <package android:name="com.kowx712.supermanager" />
         <!-- The Magisk family, detected by the handoff resolver; also keeps
              detection working if QUERY_ALL_PACKAGES is ever removed. -->
         <package android:name="com.topjohnwu.magisk" />

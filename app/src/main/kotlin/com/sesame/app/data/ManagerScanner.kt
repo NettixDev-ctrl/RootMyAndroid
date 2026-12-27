@@ -76,7 +76,9 @@ private class AndroidPackageSource(private val context: Context) : PackageSource
  *
  * A probe package whose payload is only inside its APK
  * (`extractNativeLibs=false`) yields a `KsudPayload` member spec; detection
- * never extracts, staging copies the bytes.
+ * never extracts, staging copies the bytes. SukiSU Ultra/Nova release builds
+ * randomize the packaged ksud filename, so the daemon is identified by its
+ * executable shape and late-load tokens, never by a fixed `libksud.so` name.
  *
  * Suitability is the static late-load interface (`late-load` and
  * `allow-shell` tokens). The preflight used to execute `late-load --help` and
@@ -110,17 +112,15 @@ object ManagerScanner {
         "com.rifsxd.ksunext",
         "com.resukisu.resukisu",
         "org.bakasu.bakasu",
+        "com.sukisu.nova.pr",
+        "com.sukisu.nova",
+        "com.sukisu.ultra.pr",
+        "com.sukisu.ultra",
         "com.kowx712.supermanager",
     )
 
-    /**
-     * Known managers that are not built-in: probed and `<queries>`-declared so
-     * an installed one is visible as a row ("installed; no late-load").
-     */
-    val EXTRA = listOf("com.sukisu.ultra")
-
     /** Every package probed directly; `<queries>` must cover this + Magisk. */
-    val PROBE_PACKAGES = BUILTIN + EXTRA
+    val PROBE_PACKAGES = BUILTIN
 
     /**
      * Every package declared in `<queries>`: the probe list, the Magisk
@@ -288,12 +288,9 @@ object ManagerScanner {
 
     /**
      * A cheap presence check for the home badge — no payload scan, no exec:
-     * the first installed manager of either family over the *usable* known
-     * list. The run's precondition is the authority; this only keeps the
-     * module card from claiming that a manager is missing when one is
-     * installed. `EXTRA` (SukiSU Ultra) is deliberately excluded here: its
-     * bundled ksud has no late-load, so a badge built on presence alone would
-     * call it "ready"; the picker and the refusal name it instead.
+     * the first installed manager of either family over the known list. The
+     * run's precondition is the authority; this only keeps the module card
+     * from claiming that a manager is missing when one is installed.
      */
     fun installedManager(context: Context): String? {
         val pm = context.packageManager

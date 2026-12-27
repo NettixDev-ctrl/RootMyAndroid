@@ -179,7 +179,7 @@
 
     <string name="bugreport_import_done">Bug report imported — export the report to attach it</string>
     <string name="bugreport_import_failed">Could not import that bug report</string>
-    <string name="export_current_marker">%1$s (current device)</string>
+    <string name="dialog_current_marker">%1$s (selected)</string>
     <string name="action_copy">Copy</string>
     <string name="action_close">Close</string>
     <string name="action_back">Back</string>
@@ -360,6 +360,7 @@
     <string name="manager_label">Root manager</string>
     <string name="manager_summary_auto">Auto (recommended)</string>
     <string name="manager_picker_title">Root manager</string>
+    <string name="manager_switcher_cd">Switch root manager</string>
     <string name="manager_picker_empty">No usable ksud found. Install a KernelSU-family root manager.</string>
     <string name="manager_picker_app_list_message">No root manager was found. The system may be hiding the installed-app list; grant the app-list permission so the app can search every installed app.</string>
     <string name="app_list_permission_title">Allow reading the app list?</string>

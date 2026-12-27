@@ -289,6 +289,31 @@ class ManagerScannerScanTest {
     }
 
     @Test
+    fun `scan finds SukiSU Nova randomized daemon in the native dir`() {
+        val dir = File(app.cacheDir, "libs-sukisu-nova-${System.nanoTime()}").apply { mkdirs() }
+        File(dir, "librtcnetjmwt.so").writeBytes(fakeKsudElf())
+        val manager = packageInfo("com.sukisu.nova", libDir = dir.absolutePath)
+        val source = FakeSource(
+            self = "com.sesame.app",
+            probes = mapOf("com.sukisu.nova" to manager),
+            enumerated = listOf(manager),
+        )
+        val scan = ManagerScanner.scan(source)
+        val candidate = scan.candidates.single()
+        assertEquals("com.sukisu.nova", candidate.packageName)
+        assertTrue(candidate.suitable)
+        assertTrue(candidate.builtin)
+        assertTrue(candidate.path!!.endsWith("librtcnetjmwt.so"))
+        assertTrue(scan.visibility.probedInstalled.contains("com.sukisu.nova"))
+    }
+
+    @Test
+    fun `installedManager sees SukiSU Nova`() {
+        install("com.sukisu.nova", system = false, ksud = false)
+        assertEquals("com.sukisu.nova", ManagerScanner.installedManager(app))
+    }
+
+    @Test
     fun `a probed manager with no payload stays visible as a row`() {
         val manager = packageInfo("com.sukisu.ultra", libDir = null)
         val source = FakeSource(

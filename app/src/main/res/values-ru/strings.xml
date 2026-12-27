@@ -232,7 +232,7 @@
 
     <string name="bugreport_import_done">Баг-репорт импортирован — сохраните отчёт</string>
     <string name="bugreport_import_failed">Не удалось прочитать выбранный баг-репорт</string>
-    <string name="export_current_marker">%1$s (это устройство)</string>
+    <string name="dialog_current_marker">%1$s (выбран)</string>
     <string name="action_copy">Копировать</string>
     <string name="action_close">Закрыть</string>
     <string name="action_back">Назад</string>
@@ -354,6 +354,7 @@
     <string name="manager_label">Root-менеджер</string>
     <string name="manager_summary_auto">Автовыбор (рекомендуется)</string>
     <string name="manager_picker_title">Выбор Root-менеджера</string>
+    <string name="manager_switcher_cd">Сменить root-менеджер</string>
     <string name="manager_picker_empty">Подходящий ksud не найден. Установите менеджер семейства KernelSU.</string>
     <string name="manager_picker_app_list_message">Root-менеджер не найден. Система может скрывать список установленных приложений — выдайте разрешение на чтение списка приложений.</string>
     <string name="app_list_permission_title">Разрешить поиск менеджера?</string>

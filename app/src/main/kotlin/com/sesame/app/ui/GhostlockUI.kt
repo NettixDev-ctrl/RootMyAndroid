@@ -91,6 +91,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.basic.Check
 import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.icon.extended.Copy
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
@@ -527,29 +528,31 @@ private fun GhostlockDialog(
                     val leading = dialog.leadingResId
                     val offset = if (leading != null) 1 else 0
                     if (leading != null) {
-                        TextButton(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 12.dp),
-                            text = stringResource(leading),
+                        val leadingText = stringResource(leading)
+                        DialogChoiceRow(
+                            text = if (dialog.leadingCurrent) {
+                                stringResource(R.string.dialog_current_marker, leadingText)
+                            } else {
+                                leadingText
+                            },
+                            selected = dialog.leadingCurrent,
                             onClick = { actions.onDialogItemSelected(0) },
                         )
                     }
                     items.forEachIndexed { index, item ->
                         val grade = dialog.grades.getOrNull(index)
-                        val label = if (index == dialog.currentIndex) {
-                            stringResource(R.string.export_current_marker, item)
+                        val selected = index == dialog.currentIndex
+                        val label = if (selected) {
+                            stringResource(R.string.dialog_current_marker, item)
                         } else {
                             item
                         }
                         if (grade == null) {
                             /* No chip (image sources, phys choices): keep the
                              * miuix TextButton's centred label and container. */
-                            TextButton(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 12.dp),
+                            DialogChoiceRow(
                                 text = label,
+                                selected = selected,
                                 onClick = { actions.onDialogItemSelected(index + offset) },
                             )
                         } else {
@@ -1521,6 +1524,53 @@ private fun LogPanel(
  * A dialog choice's chip, rendered inline after the option (same row, trailing)
  * rather than on its own line above it: a colored dot + the short label.
  */
+@Composable
+private fun DialogChoiceRow(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    if (!selected) {
+        TextButton(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
+            text = text,
+            onClick = onClick,
+        )
+        return
+    }
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp)
+            .clip(shape)
+            .background(ObsidianColors.StatusPillBg)
+            .border(1.dp, ObsidianColors.BorderStrong, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = ObsidianColors.TextWhite,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp),
+        )
+        Icon(
+            imageVector = MiuixIcons.Basic.Check,
+            contentDescription = null,
+            tint = ObsidianColors.TextSecondary,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .size(18.dp),
+        )
+    }
+}
+
 @Composable
 private fun DialogBadge(chip: DialogChip) {
     Row(
