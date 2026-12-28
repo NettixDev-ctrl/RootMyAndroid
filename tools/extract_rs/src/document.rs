@@ -258,7 +258,7 @@ fn kernel(input: &DocumentInput<'_>) -> Node {
             .get(source)
             .copied()
             .flatten()
-            .map(|v| Node::Str(format!("\"0x{v:x}\"")))
+            .map(|v| Node::Str(format!("0x{v:x}")))
             .unwrap_or(Node::Null);
         symbols.push((key, value));
     }
