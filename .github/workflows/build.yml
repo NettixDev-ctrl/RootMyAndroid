@@ -1,0 +1,82 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    name: Build APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: 21
+          distribution: zulu
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache ONDK
+        id: ondk-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ondk
+          key: ondk-r30.1-linux
+
+      - name: Download ONDK
+        if: steps.ondk-cache.outputs.cache-hit != 'true'
+        run: |
+          url="https://github.com/topjohnwu/ondk/releases/download/r30.1/ondk-r30.1-linux.tar.xz"
+          mkdir -p "${{ runner.temp }}/ondk"
+          curl -fL "$url" -o "${{ runner.temp }}/ondk.tar.xz"
+          tar -C "${{ runner.temp }}/ondk" --strip-components=1 -xf "${{ runner.temp }}/ondk.tar.xz"
+
+      - name: Link ONDK Rust toolchain
+        run: rustup toolchain link ondk "${{ runner.temp }}/ondk/toolchains/rust"
+
+      - name: Build Release APK
+        run: |
+          export ONDK_HOME="${{ runner.temp }}/ondk"
+          export ANDROID_NDK_HOME="$ONDK_HOME"
+          export NDK_ROOT="$ONDK_HOME"
+          ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Rename APK
+        run: |
+          ls -la build/app/outputs/apk/release/
+          cp build/app/outputs/apk/release/*.apk RootMyAndroid-fork.apk
+
+      - name: Build extractor (Linux + Android)
+        run: |
+          export ONDK_HOME="${{ runner.temp }}/ondk"
+          export ANDROID_NDK_HOME="$ONDK_HOME"
+          export NDK_ROOT="$ONDK_HOME"
+          (cd tools/extract_rs && cargo build --release --features http)
+          cp tools/extract_rs/target/release/ghostlock-extract ghostlock-extract-linux-x86_64 || cp build/extract/release/ghostlock-extract ghostlock-extract-linux-x86_64
+          cp build/extract/aarch64-linux-android/release/ghostlock-extract ghostlock-extract-android-arm64
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: RootMyAndroid-fork-apk
+          path: RootMyAndroid-fork.apk
+
+      - name: Upload extractors
+        uses: actions/upload-artifact@v4
+        with:
+          name: ghostlock-extractors
+          path: |
+            ghostlock-extract-linux-x86_64
+            ghostlock-extract-android-arm64

@@ -800,6 +800,18 @@ fn run(cli: &Cli) -> Result<i32> {
         .as_deref()
         .and_then(|release| release.split('.').next())
         .and_then(|part| part.parse::<u32>().ok());
+    if release_major == Some(4) {
+        for (key, name) in [
+            ("off_panic_on_warn", "panic_on_warn"),
+            ("off_root_user", "root_user"),
+            ("off_init_user_ns", "init_user_ns"),
+            ("off_init_ucounts", "init_ucounts"),
+            ("off_init_groups", "init_groups"),
+        ] {
+            let value = kallsyms::unique(&symbols, name).and_then(|v| v.checked_sub(base));
+            symbol_offsets.insert(key.to_string(), value);
+        }
+    }
     // The pselect derivation runs for every image with BTF, and for a 5.10
     // image without it (the waiter layout is a 5.10 codegen constant). A
     // derivation failure is Unknown; only a geometric impossibility is
@@ -893,11 +905,18 @@ fn run(cli: &Cli) -> Result<i32> {
         let ulog = btf
             .as_ref()
             .and_then(|btf| btf.enum_value("nf_log_type", "NF_LOG_TYPE_ULOG"));
-        let (fallback, source) = loggers_anchor_fallback(
-            loggers,
-            ulog,
-            release.as_deref().is_some_and(family::is_5_10),
-        );
+        let (fallback, source) = if release_major == Some(4) {
+            (
+                loggers.map(|value| value + 8),
+                "heuristic-4.19",
+            )
+        } else {
+            loggers_anchor_fallback(
+                loggers,
+                ulog,
+                release.as_deref().is_some_and(family::is_5_10),
+            )
+        };
         symbol_offsets.insert("off_slide_loggers_0_1".to_string(), fallback);
         match source {
             "btf-enum" => eprintln!(
@@ -906,6 +925,9 @@ fn run(cli: &Cli) -> Result<i32> {
             ),
             "heuristic-5.10" => {
                 eprintln!("warning: nf_logger anchor uses the measured 5.10 heuristic loggers+0x10")
+            }
+            "heuristic-4.19" => {
+                eprintln!("info: nf_logger anchor uses the 4.19 layout loggers+0x8")
             }
             _ => eprintln!("warning: nf_logger anchor omitted; no BTF enum and no family fallback"),
         }
@@ -1151,9 +1173,9 @@ fn run(cli: &Cli) -> Result<i32> {
             .split('.')
             .next()
             .and_then(|part| part.parse::<u32>().ok());
-        if major != Some(5) && major != Some(6) {
+        if major != Some(4) && major != Some(5) && major != Some(6) {
             return Err(ExtractError::new(format!(
-                "--format conf needs a 5.x/6.x release, got {release_text}"
+                "--format conf needs a 4.x/5.x/6.x release, got {release_text}"
             )));
         }
         // Candidate output: emit everything the image actually yielded and
