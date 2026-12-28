@@ -933,6 +933,13 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
             }
             Log.i(LogTag, "handoff: ${audit.summary()}")
             if (plan.isEmpty) {
+                /* Legacy 4.x kernels have no late-load manager handoff; let the
+                 * W1 route run without a manager instead of refusing. */
+                val major = release.substringBefore('.').toIntOrNull()
+                if (major != null && major < 5) {
+                    Log.i(LogTag, "handoff: no manager on legacy 4.x kernel; running W1 without handoff")
+                    return@withContext PreflightResult.Passed(plan, audit.summary())
+                }
                 val lines = HandoffResolver.familyLines(plan, stored)
                 lines.forEach { Log.i(LogTag, "handoff: $it") }
                 /* Two different failures look alike from the run log: no
@@ -1739,8 +1746,7 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
             logHandoff(plan, onLog, runDir)
             val targets = stageHandoffTargets(plan, onLog)
             if (targets.isEmpty()) {
-                onLog("<k> error: no handoff target could be staged; refusing to start the exploit")
-                return 1
+                onLog("<k> warning: no handoff target staged; running W1 without manager handoff")
             }
             // U01-S14: a per-run KernelSU log path so a previous run's markers
             // can never satisfy the handoff probe; passed to the native process.
