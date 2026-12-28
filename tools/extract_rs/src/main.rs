@@ -819,7 +819,7 @@ fn run(cli: &Cli) -> Result<i32> {
     // Infeasible.
     let pselect_outcome = if cli.no_disasm {
         analysis::PselectOutcome::NotAttempted("--no-disasm")
-    } else if btf.is_some() || release_major == Some(5) {
+    } else if btf.is_some() || release_major == Some(5) || release_major == Some(4) {
         match derive_pselect_layout(
             &boot.kernel,
             &rel_symbols,
