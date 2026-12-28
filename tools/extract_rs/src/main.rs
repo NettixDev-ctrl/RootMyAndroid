@@ -335,6 +335,7 @@ fn selinux_layout(
     let (enforcing, initialized) = match (major, minor) {
         (5, 10) => (0, 2),
         (5, 4) => (1, 2),
+        (4, 19) => (1, 2),
         _ => return None,
     };
     let source = match config {
@@ -1022,6 +1023,37 @@ fn run(cli: &Cli) -> Result<i32> {
                 "warning: task_struct values are heuristic (patch-range series, no IKCONFIG)"
             );
         }
+    }
+    if release_major == Some(4) {
+        for (name, value) in [
+            ("task_prio", 0xb4u32),
+            ("task_normal_prio", 0xbc),
+            ("task_sched_task_group", 0x3c0),
+            ("task_pi_lock", 0x8bc),
+            ("task_pi_waiters", 0x8c8),
+            ("task_pi_top_task", 0x8d8),
+            ("task_pi_blocked_on", 0x8e0),
+            ("task_pid", 0x630),
+            ("task_tgid", 0x634),
+            ("task_atomic_flags", 0x5f8),
+            ("task_real_cred", 0x7d8),
+            ("task_cred", 0x7e0),
+            ("task_comm", 0x7e8),
+            ("task_tasks", 0x530),
+            ("task_seccomp", 0x898),
+            ("cred_uid", 4),
+            ("cred_securebits", 36),
+            ("cred_caps", 40),
+            ("cred_security", 120),
+            ("waiter_tree", 0),
+            ("waiter_pi_tree", 24),
+            ("waiter_task", 48),
+            ("waiter_lock", 56),
+        ] {
+            struct_offsets.insert(name.to_string(), Some(value));
+            field_sources.insert(name.to_string(), "template:4.19-oppo".to_string());
+        }
+        struct_offsets.insert("waiter_wake_state".to_string(), None);
     }
     // Per-field provenance for the generation log. The app copies these lines
     // into the parse entry's meta; a later disagreement is reviewable without
@@ -1736,6 +1768,20 @@ fn run(cli: &Cli) -> Result<i32> {
                     Vec::new()
                 }
             }
+        } else if major == Some(4) {
+            let cred4 = ghostlock_extract::derive::Cred5x {
+                caps_offset: 40,
+                caps_count: 5,
+                caps_value: 0x3f_ffff_ffff,
+                refs: vec![
+                    (128, base + 0x24ab748),
+                    (136, base + 0x24ab550),
+                    (144, base + 0x24ac580),
+                ],
+            };
+            let mut entries = report::conf_cred_5x(&cred4, 168);
+            entries.push(("usage_offset".to_string(), "0".to_string()));
+            entries
         } else {
             report::conf_cred_6x()
         };
