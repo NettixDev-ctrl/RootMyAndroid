@@ -271,6 +271,7 @@ static void park_forever(const char *why) {
         status_report("DONE 1");
         close(g_status_fd);
         g_status_fd = -1;
+        if (g_app_mode) close(1);
     }
     for (;;) pause();
 }
@@ -1847,36 +1848,45 @@ static void ksu_handoff(void) {
  * SHN_ABS with link_va + slide before finit_module(). */
 struct cph_reloc_sym { const char *name; uint64_t link_va; };
 static const struct cph_reloc_sym g_cph_reloc_syms[] = {
-    { "__inval_dcache_area", 0xffffff80080a9f3cULL },
+    { "__arm64_sys_close", 0xffffff80082d69f0ULL },
     { "__set_fixmap", 0xffffff80080ab578ULL },
     { "alloc_uid", 0xffffff80080d10b0ULL },
+    { "avc_has_perm", 0xffffff80084eea08ULL },
     { "avc_ss_reset", 0xffffff80084edae0ULL },
     { "avtab_insert_nonunique", 0xffffff8008501738ULL },
     { "avtab_search_node", 0xffffff8008501be0ULL },
     { "avtab_search_node_next", 0xffffff8008501d60ULL },
+    { "change_pid", 0xffffff80080e9488ULL },
     { "ebitmap_get_bit", 0xffffff80084ff7e8ULL },
     { "ebitmap_set_bit", 0xffffff80084ff850ULL },
     { "ext4_unregister_sysfs", 0xffffff80083f76f0ULL },
+    { "find_task_by_vpid", 0xffffff80080e9638ULL },
     { "free_uid", 0xffffff80080d0ff8ULL },
     { "fsnotify_add_mark", 0xffffff80083375a0ULL },
     { "fsnotify_alloc_group", 0xffffff8008336840ULL },
+    { "fsnotify_destroy_group", 0xffffff8008336620ULL },
     { "fsnotify_destroy_mark", 0xffffff8008337090ULL },
     { "fsnotify_init_mark", 0xffffff8008337aa0ULL },
-    { "fsnotify_put_group", 0xffffff8008336708ULL },
     { "fsnotify_put_mark", 0xffffff8008336ab8ULL },
+    { "get_task_cred", 0xffffff80080ef610ULL },
     { "hashtab_insert", 0xffffff80085000f8ULL },
     { "hashtab_search", 0xffffff8008500240ULL },
+    { "init_mm", 0xffffff800a5524e0ULL },
     { "kallsyms_lookup", 0xffffff80081a17c8ULL },
     { "kallsyms_lookup_name", 0xffffff80081a12f0ULL },
     { "kallsyms_lookup_size_offset", 0xffffff80081a15c0ULL },
     { "policydb_destroy", 0xffffff80085029b8ULL },
+    { "policydb_load_isids", 0xffffff8008502f18ULL },
     { "policydb_read", 0xffffff8008503200ULL },
-    { "security_read_policy", 0xffffff800850dc40ULL },
+    { "policydb_write", 0xffffff8008504bf8ULL },
+    { "selinux_state", 0xffffff800ad2a000ULL },
     { "selinux_status_update_policyload", 0xffffff8008510880ULL },
     { "selnl_notify_policyload", 0xffffff80084fe278ULL },
+    { "strncpy_from_unsafe_user", 0xffffff8008245458ULL },
     { "task_work_add", 0xffffff80080e9b88ULL },
+    { "tasklist_lock", 0xffffff800a505040ULL },
 };
-#define CPH_RELOC_COUNT (sizeof(g_cph_reloc_syms) / sizeof(g_cph_reloc_syms[0]))
+#define CPH_RELOC_COUNT 37
 
 static int cph_relocate_ko(const char *src, const char *dst, uint64_t slide) {
     int in = open(src, O_RDONLY | O_CLOEXEC);
@@ -2541,6 +2551,7 @@ int main(int argc, char **argv) {
             if (g_app_mode) {
                 if (g_status_fd >= 0) { close(g_status_fd); g_status_fd = -1; }
                 harden_park_process("app");
+                close(1);
                 park_forever("cph app worker done");
             }
         } else {
@@ -2551,6 +2562,7 @@ int main(int argc, char **argv) {
             if (g_app_mode) {
                 if (g_status_fd >= 0) { close(g_status_fd); g_status_fd = -1; }
                 harden_park_process("app-fail");
+                close(1);
                 park_forever("cph app worker lkm handoff failed");
             }
         }
