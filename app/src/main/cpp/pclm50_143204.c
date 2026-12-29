@@ -2080,7 +2080,7 @@ static int cph_proc_eligible(pid_t pid, char *comm_out, size_t comm_sz) {
     snprintf(comm_out, comm_sz, "%s", line);
     return 1;
 }
-static pid_t cph_pick_target(char *comm_out, size_t comm_sz) {
+static pid_t cph_pick_target(char *comm_out, size_t comm_sz, const pid_t *exclude, int nex) {
     static const char *prefer[] = {
         "thermal-engine", "msm_irqbalance", "installd", "storaged",
         "android.hardware.thermal", "ueventd", "vold", "init", "zygote64"
@@ -2095,6 +2095,9 @@ static pid_t cph_pick_target(char *comm_out, size_t comm_sz) {
         if (de->d_name[0] < '0' || de->d_name[0] > '9') continue;
         pid_t pid = (pid_t)atoi(de->d_name);
         if (pid <= 1 || pid == getpid() || pid == getppid()) continue;
+        int skip = 0;
+        for (int i = 0; i < nex; i++) if (exclude[i] == pid) { skip = 1; break; }
+        if (skip) continue;
         char comm[64] = {0};
         if (!cph_proc_eligible(pid, comm, sizeof(comm))) continue;
         int rank = 100 + (int)pid;
@@ -2136,55 +2139,67 @@ static pid_t cph_pick_thread(pid_t pid, unsigned long *svc_out) {
 }
 static int cph_ptrace_finit_module(const char *path, const char *params, int *err_out) {
     *err_out = 0;
-    char comm[64] = {0};
-    pid_t pid = cph_pick_target(comm, sizeof(comm));
-    if (pid <= 0) { *err_out = ESRCH; logmsg("[ptrace] no eligible root seccomp=0 target"); return -1; }
-    unsigned long svc = 0;
-    pid_t tid = cph_pick_thread(pid, &svc);
-    if (tid <= 0 || !svc) { *err_out = ENOENT; logmsg("[ptrace] target pid=%d (%s) has no usable thread/svc", (int)pid, comm); return -1; }
-    if (ptrace(PTRACE_ATTACH, tid, 0, 0) != 0) {
-        *err_out = errno;
-        logmsg("[ptrace] attach pid=%d tid=%d (%s) failed errno=%d", (int)pid, (int)tid, comm, errno);
-        return -1;
-    }
-    int st = 0;
-    if (waitpid(tid, &st, __WALL) != tid) {
-        *err_out = errno ? errno : ECHILD;
-        logmsg("[ptrace] waitpid pid=%d tid=%d failed errno=%d", (int)pid, (int)tid, errno);
-        ptrace(PTRACE_DETACH, tid, 0, 0);
-        return -1;
-    }
-    int rc = -1;
-    struct cph_arm64_regs regs;
-    if (cph_getregs(tid, &regs) != 0) {
-        *err_out = EIO;
-        logmsg("[ptrace] getregs tid=%d failed errno=%d", (int)tid, errno);
-    } else {
-        unsigned long str_addr = (regs.sp - 0x800) & ~15UL;
-        char pathbuf[256], parambuf[128];
-        snprintf(pathbuf, sizeof(pathbuf), "%s", path);
-        snprintf(parambuf, sizeof(parambuf), "%s", params ? params : "");
-        if (cph_poke(tid, str_addr, pathbuf, strlen(pathbuf) + 1) != 0 ||
-            cph_poke(tid, str_addr + 256, parambuf, strlen(parambuf) + 1) != 0) {
+    pid_t tried[12];
+    int ntried = 0;
+    for (int attempt = 0; attempt < 8; attempt++) {
+        char comm[64] = {0};
+        pid_t pid = cph_pick_target(comm, sizeof(comm), tried, ntried);
+        if (pid <= 0) break;
+        tried[ntried++] = pid;
+        unsigned long svc = 0;
+        pid_t tid = cph_pick_thread(pid, &svc);
+        if (tid <= 0 || !svc) {
+            logmsg("[ptrace] target pid=%d (%s): no usable thread/svc", (int)pid, comm);
+            continue;
+        }
+        if (ptrace(PTRACE_ATTACH, tid, 0, 0) != 0) {
+            *err_out = errno;
+            logmsg("[ptrace] attach pid=%d tid=%d (%s) failed errno=%d", (int)pid, (int)tid, comm, errno);
+            continue;
+        }
+        int st = 0;
+        if (waitpid(tid, &st, __WALL) != tid) {
+            *err_out = errno ? errno : ECHILD;
+            logmsg("[ptrace] waitpid pid=%d tid=%d failed errno=%d", (int)pid, (int)tid, errno);
+            ptrace(PTRACE_DETACH, tid, 0, 0);
+            continue;
+        }
+        int rc = -1, got_result = 0;
+        struct cph_arm64_regs regs;
+        if (cph_getregs(tid, &regs) != 0) {
             *err_out = EIO;
-            logmsg("[ptrace] poke strings tid=%d failed errno=%d", (int)tid, errno);
+            logmsg("[ptrace] getregs tid=%d failed errno=%d", (int)tid, errno);
         } else {
-            long fd = cph_inject_syscall(tid, svc, __NR_openat, AT_FDCWD, (long)str_addr, O_RDONLY | O_CLOEXEC, 0);
-            if (fd < 0) {
-                *err_out = (int)(-fd);
-                logmsg("[ptrace] injected openat tid=%d -> %ld", (int)tid, fd);
+            unsigned long str_addr = (regs.sp - 0x800) & ~15UL;
+            char pathbuf[256], parambuf[128];
+            snprintf(pathbuf, sizeof(pathbuf), "%s", path);
+            snprintf(parambuf, sizeof(parambuf), "%s", params ? params : "");
+            if (cph_poke(tid, str_addr, pathbuf, strlen(pathbuf) + 1) != 0 ||
+                cph_poke(tid, str_addr + 256, parambuf, strlen(parambuf) + 1) != 0) {
+                *err_out = EIO;
+                logmsg("[ptrace] poke strings tid=%d failed errno=%d", (int)tid, errno);
             } else {
-                long frc = cph_inject_syscall(tid, svc, __NR_finit_module, fd, (long)(str_addr + 256), 0, 0);
-                cph_inject_syscall(tid, svc, __NR_close, fd, 0, 0, 0);
-                if (frc == 0) { rc = 0; *err_out = 0; }
-                else if (frc < -4095) { rc = -1; *err_out = (int)(-frc); }
-                else { rc = (int)frc; *err_out = rc ? errno : 0; }
-                logmsg("[ptrace] injected finit_module tid=%d (%s) -> %ld errno=%d", (int)tid, comm, frc, *err_out);
+                long fd = cph_inject_syscall(tid, svc, __NR_openat, AT_FDCWD, (long)str_addr, O_RDONLY | O_CLOEXEC, 0);
+                if (fd < 0) {
+                    *err_out = (int)(-fd);
+                    logmsg("[ptrace] injected openat tid=%d -> %ld", (int)tid, fd);
+                } else {
+                    long frc = cph_inject_syscall(tid, svc, __NR_finit_module, fd, (long)(str_addr + 256), 0, 0);
+                    cph_inject_syscall(tid, svc, __NR_close, fd, 0, 0, 0);
+                    got_result = 1;
+                    if (frc == 0) { rc = 0; *err_out = 0; }
+                    else if (frc < -4095) { rc = -1; *err_out = (int)(-frc); }
+                    else { rc = (int)frc; *err_out = rc ? errno : 0; }
+                    logmsg("[ptrace] injected finit_module tid=%d pid=%d (%s) -> %ld errno=%d", (int)tid, (int)pid, comm, frc, *err_out);
+                }
             }
         }
+        ptrace(PTRACE_DETACH, tid, 0, 0);
+        if (got_result) return rc;
     }
-    ptrace(PTRACE_DETACH, tid, 0, 0);
-    return rc;
+    if (!*err_out) *err_out = ESRCH;
+    logmsg("[ptrace] no eligible target succeeded (tried=%d errno=%d)", ntried, *err_out);
+    return -1;
 }
 
 /* Install ksud + relocated 4.19 LKM and load it. In app mode the finit_module
