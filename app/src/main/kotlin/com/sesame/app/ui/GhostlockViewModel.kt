@@ -1889,6 +1889,13 @@ class GhostlockViewModel(
                     send(GhostlockEffect.KeepScreenAwake(false))
                 }
             }
+            /* CPH2333 4.19 handoff: once the custom LKM is loaded, bring the
+             * ReSukiSU manager straight to the foreground. */
+            if (mutableState.value.session.run.status == RunStatus.Success &&
+                System.getProperty("os.version", "").orEmpty().startsWith("4.19.157-perf")
+            ) {
+                send(GhostlockEffect.OpenManager("com.resukisu.resukisu"))
+            }
         }
     }
 
