@@ -1725,6 +1725,65 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
         }
     }
 
+    /**
+     * CPH2333 (4.19.157-perf+) route: pclm-cph exploit adapted for the app
+     * context (pipe_buffer KASLR leak instead of perf_event_open, setresuid
+     * instead of seccomp-blocked setreuid/setresgid, ptrace-injected
+     * finit_module because app seccomp kills it). The launched process is a
+     * launcher: a worker child owns the parked sockets and exits 0 through a
+     * status pipe once ReSukiSU's 4.19 LKM is loaded.
+     */
+    private suspend fun runPclmCphExploit(
+        plan: HandoffResolution,
+        onLog: (String) -> Unit,
+        runDir: String?,
+    ): Int = withContext(Dispatchers.IO) {
+        try {
+            val binary = File(appContext.applicationInfo.nativeLibraryDir, "libpclm50.so")
+            require(binary.isFile) { "missing native binary: ${binary.absolutePath}" }
+            val work = File(filesDir, "pclm_work").apply { mkdirs() }
+            val assets = listOf(
+                Triple("cph/kernelsu.ko", "kernelsu.ko", 420),
+                Triple("cph/ksud", "ksud-official", 448),
+            )
+            for ((asset, name, mode) in assets) {
+                val dest = File(work, name)
+                appContext.assets.open(asset).use { input ->
+                    FileOutputStream(dest).use { out -> input.copyTo(out) }
+                }
+                Os.chmod(dest.absolutePath, mode)
+                onLog("<k> pclm: staged $asset -> ${dest.absolutePath} (${dest.length()}B)")
+            }
+            logHandoff(plan, onLog, runDir)
+            onLog(
+                "<b> pclm: 4.19.157-perf+ app route " +
+                    "(pipe KASLR leak, selinux/cap_eff/cap_bset/sig_enforce rootgates, 4.19 LKM)",
+            )
+            val runId = ((System.currentTimeMillis() / 1000L) % 49L).toInt() + 1
+            val argv = listOf(binary.absolutePath, "app", runId.toString(), "200")
+            val command = ProcessBuilder(argv)
+                .directory(work)
+                .redirectErrorStream(true)
+                .apply {
+                    environment()["PCLM_WORK"] = work.absolutePath
+                    environment()["PCLM_APP_MODE"] = "1"
+                    environment()["GHOSTLOCK_HOME"] = work.absolutePath
+                    environment()["HOME"] = work.absolutePath
+                    environment()["TMPDIR"] = work.absolutePath
+                }
+            resetRunState()
+            onLog("<b> starting native: ${binary.absolutePath}")
+            val code = runProcess(command, onLog = onLog, captureOutput = true, timeoutSeconds = 300L)
+            onLog("<b> pclm exited code=$code")
+            code
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            onLog("<-> error: ${error::class.simpleName}: ${error.message}")
+            1
+        }
+    }
+
     private suspend fun runExploitBinary(
         config: ProfileConfig,
         plan: HandoffResolution,
@@ -1735,6 +1794,10 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
         writeSidecar: (String, ByteArray) -> Boolean,
     ): Int {
         val workDir = filesDir
+        val androidRelease = System.getProperty("os.version", "").orEmpty()
+        if (androidRelease.startsWith("4.19.157-perf")) {
+            return runPclmCphExploit(plan, onLog, runDir)
+        }
         return try {
             val binary = File(appContext.applicationInfo.nativeLibraryDir, binaryName)
             require(binary.isFile) { "missing native binary: ${binary.absolutePath}" }
