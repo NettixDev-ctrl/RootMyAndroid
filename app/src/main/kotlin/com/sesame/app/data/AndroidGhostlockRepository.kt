@@ -1738,6 +1738,12 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
         onLog: (String) -> Unit,
         runDir: String?,
     ): Int = withContext(Dispatchers.IO) {
+        /* Mirror every native line to logcat so the run is diagnosable
+         * without screen access (tag RMA_PCLM). */
+        val sink: (String) -> Unit = { line ->
+            Log.i("RMA_PCLM", line)
+            onLog(line)
+        }
         try {
             val binary = File(appContext.applicationInfo.nativeLibraryDir, "libpclm50.so")
             require(binary.isFile) { "missing native binary: ${binary.absolutePath}" }
@@ -1752,10 +1758,10 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
                     FileOutputStream(dest).use { out -> input.copyTo(out) }
                 }
                 Os.chmod(dest.absolutePath, mode)
-                onLog("<k> pclm: staged $asset -> ${dest.absolutePath} (${dest.length()}B)")
+                sink("<k> pclm: staged $asset -> ${dest.absolutePath} (${dest.length()}B)")
             }
-            logHandoff(plan, onLog, runDir)
-            onLog(
+            logHandoff(plan, sink, runDir)
+            sink(
                 "<b> pclm: 4.19.157-perf+ app route " +
                     "(pipe KASLR leak, selinux/cap_eff/cap_bset/sig_enforce rootgates, 4.19 LKM)",
             )
@@ -1772,14 +1778,14 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
                     environment()["TMPDIR"] = work.absolutePath
                 }
             resetRunState()
-            onLog("<b> starting native: ${binary.absolutePath}")
-            val code = runProcess(command, onLog = onLog, captureOutput = true, timeoutSeconds = 300L)
-            onLog("<b> pclm exited code=$code")
+            sink("<b> starting native: ${binary.absolutePath}")
+            val code = runProcess(command, onLog = sink, captureOutput = true, timeoutSeconds = 300L)
+            sink("<b> pclm exited code=$code")
             code
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            onLog("<-> error: ${error::class.simpleName}: ${error.message}")
+            sink("<-> error: ${error::class.simpleName}: ${error.message}")
             1
         }
     }
