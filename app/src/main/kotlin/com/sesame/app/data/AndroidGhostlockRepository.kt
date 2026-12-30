@@ -1738,10 +1738,24 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
         onLog: (String) -> Unit,
         runDir: String?,
     ): Int = withContext(Dispatchers.IO) {
-        /* Mirror every native line to logcat so the run is diagnosable
-         * without screen access (tag RMA_PCLM). */
+        /* Mirror every native line to logcat (tag RMA_PCLM) and to an
+         * external app file that `adb shell` can read after a crash/reboot,
+         * so a kernel panic still leaves the last completed step behind. */
+        val extLogFile = File(appContext.getExternalFilesDir(null) ?: filesDir, "rma_pclm.log")
+        try {
+            extLogFile.parentFile?.mkdirs()
+            extLogFile.writeText("")
+        } catch (_: Exception) {
+        }
         val sink: (String) -> Unit = { line ->
             Log.i("RMA_PCLM", line)
+            try {
+                FileOutputStream(extLogFile, true).use { out ->
+                    out.write((line + "\n").toByteArray())
+                    out.fd.sync()
+                }
+            } catch (_: Exception) {
+            }
             onLog(line)
         }
         try {
