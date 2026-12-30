@@ -266,6 +266,18 @@ static void harden_park_process(const char *tag) {
 
 static void park_forever(const char *why) {
     if (!g_app_mode) harden_park_process("park");
+    /* Failure in app mode leaves hazardous sockets parked in this process.
+     * Tell the Kotlin side that this boot must be rebooted before any retry;
+     * the value is CLOCK_BOOTTIME ms, compared against elapsedRealtime(). */
+    if (g_app_mode && strcmp(why, "cph app worker done") != 0) {
+        struct timespec ts;
+        if (clock_gettime(CLOCK_BOOTTIME, &ts) == 0) {
+            unsigned long long ms = (unsigned long long)ts.tv_sec * 1000ULL +
+                                    (unsigned long long)(ts.tv_nsec / 1000000L);
+            FILE *f = fopen(workf("need_reboot"), "w");
+            if (f) { fprintf(f, "%llu\n", ms); fclose(f); }
+        }
+    }
     logmsg("[*] PARKING forever: %s (kept_fds=%d pid=%d)", why, g_nkeep, getpid());
     if (g_status_fd >= 0) {
         status_report("DONE 1");

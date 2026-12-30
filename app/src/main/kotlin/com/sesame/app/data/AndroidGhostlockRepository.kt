@@ -1758,10 +1758,29 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
             }
             onLog(line)
         }
+        val work = File(filesDir, "pclm_work").apply { mkdirs() }
         try {
+            /* Already rooted this boot?  Never run the kernel exploit twice:
+             * hand off straight to ReSukiSU. */
+            if (File("/system/bin/su").exists()) {
+                sink("<k> pclm: /system/bin/su already present - ReSukiSU/KernelSU active; skipping exploit")
+                logHandoff(plan, sink, runDir)
+                return@withContext 0
+            }
+            /* A failed attempt parks a worker holding hazardous sockets.
+             * Running the exploit again in the same boot is unsafe; the
+             * marker stores CLOCK_BOOTTIME ms so a reboot invalidates it. */
+            val needReboot = File(work, "need_reboot")
+            if (needReboot.isFile) {
+                val storedMs = needReboot.readText().trim().toLongOrNull() ?: 0L
+                if (storedMs > 0L && storedMs <= SystemClock.elapsedRealtime()) {
+                    sink("<-> pclm: previous attempt failed in this boot and left hazardous sockets; reboot required before retry")
+                    return@withContext 1
+                }
+                needReboot.delete()
+            }
             val binary = File(appContext.applicationInfo.nativeLibraryDir, "libpclm50.so")
             require(binary.isFile) { "missing native binary: ${binary.absolutePath}" }
-            val work = File(filesDir, "pclm_work").apply { mkdirs() }
             val assets = listOf(
                 Triple("cph/kernelsu.ko", "kernelsu.ko", 420),
                 Triple("cph/ksud", "ksud-official", 448),
@@ -1777,7 +1796,8 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
             logHandoff(plan, sink, runDir)
             sink(
                 "<b> pclm: 4.19.157-perf+ app route " +
-                    "(pipe KASLR leak, selinux/cap_eff/cap_bset/sig_enforce rootgates, 4.19 LKM)",
+                    "(UAR pipe KASLR leak, selinux/cap_eff/sig_enforce rootgates, " +
+                    "kmalloc-512 option spray, 4.19 LKM)",
             )
             val runId = ((System.currentTimeMillis() / 1000L) % 49L).toInt() + 1
             val argv = listOf(binary.absolutePath, "app", runId.toString(), "200")
