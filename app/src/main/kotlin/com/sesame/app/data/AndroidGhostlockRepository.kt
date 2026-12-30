@@ -1784,6 +1784,23 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
                 }
                 needReboot.delete()
             }
+            /* The write stage frees an order-2 fclone slab and must win a
+             * kmalloc-512 page-reclaim race; right after boot the system is
+             * busy (load average can be 20-30) and that race can miss.  Make
+             * the user wait instead of risking a waste of the single attempt. */
+            val load1 = try {
+                File("/proc/loadavg").readText().trim().split(Regex("\\s+"))
+                    .firstOrNull()?.toDoubleOrNull() ?: 0.0
+            } catch (_: Exception) {
+                0.0
+            }
+            if (SystemClock.elapsedRealtime() < 90_000L || load1 > 12.0) {
+                sink(
+                    "<-> pclm: system still busy (uptime=${SystemClock.elapsedRealtime() / 1000}s, " +
+                        "load1=$load1); wait a minute and retry",
+                )
+                return@withContext 1
+            }
             val binary = File(appContext.applicationInfo.nativeLibraryDir, "libpclm50.so")
             require(binary.isFile) { "missing native binary: ${binary.absolutePath}" }
             val assets = listOf(
