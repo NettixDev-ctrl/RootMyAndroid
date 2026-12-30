@@ -1772,8 +1772,13 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
              * marker stores CLOCK_BOOTTIME ms so a reboot invalidates it. */
             val needReboot = File(work, "need_reboot")
             if (needReboot.isFile) {
-                val storedMs = needReboot.readText().trim().toLongOrNull() ?: 0L
-                if (storedMs > 0L && storedMs <= SystemClock.elapsedRealtime()) {
+                val storedBoot = needReboot.readText().trim()
+                val currentBoot = try {
+                    File("/proc/sys/kernel/random/boot_id").readText().trim()
+                } catch (_: Exception) {
+                    ""
+                }
+                if (storedBoot.isNotEmpty() && currentBoot.isNotEmpty() && storedBoot == currentBoot) {
                     sink("<-> pclm: previous attempt failed in this boot and left hazardous sockets; reboot required before retry")
                     return@withContext 1
                 }
