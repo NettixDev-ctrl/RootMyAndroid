@@ -2210,8 +2210,11 @@ static int cph_ksu_install_and_load(void) {
     logmsg("[cph] module load rc=%d errno=%d (%s) method=%s", load_rc, load_err, strerror(load_err),
            g_app_mode ? "ptrace" : "direct");
     char modbuf[2048] = {0};
-    int has_mod = file_contains("/proc/modules", "kernelsu", modbuf, sizeof(modbuf));
-    logmsg("[cph] has_kernelsu_in_modules=%d", has_mod);
+    /* After late-load init SELinux is enforcing again and the app domain may
+     * not be allowed to read /proc/modules; finit_module rc==0 is the
+     * authoritative success signal. */
+    int has_mod = (load_rc == 0) ? 1 : file_contains("/proc/modules", "kernelsu", modbuf, sizeof(modbuf));
+    logmsg("[cph] has_kernelsu_in_modules=%d load_rc=%d", has_mod, load_rc);
     write_marker("cph_ksu", has_mod > 0 ? "loaded\n" : "failed\n");
     return has_mod > 0 ? 0 : -1;
 }
@@ -2507,22 +2510,33 @@ int main(int argc, char **argv) {
         if (!g_app_mode) {
             int gr = setresgid(0, 0, 0);
             logmsg("[cph] setresgid=%d errno=%d", gr, gr ? errno : 0);
-        }
-        int ur = setresuid(0, 0, 0);
-        logmsg("[cph] setresuid=%d errno=%d uid=%d euid=%d gid=%d egid=%d", ur, ur ? errno : 0,
-               getuid(), geteuid(), getgid(), getegid());
-        if (getuid() != 0 || geteuid() != 0) {
-            write_marker("cph_uid", "fail\n");
-            park_forever("cph setresuid failed");
+            int ur = setresuid(0, 0, 0);
+            logmsg("[cph] setresuid=%d errno=%d uid=%d euid=%d gid=%d egid=%d", ur, ur ? errno : 0,
+                   getuid(), geteuid(), getgid(), getegid());
+            if (getuid() != 0 || geteuid() != 0) {
+                write_marker("cph_uid", "fail\n");
+                park_forever("cph setresuid failed");
+            }
+        } else {
+            /* App processes inherit SECBIT_NOROOT + no_new_privs from zygote,
+             * so setresuid(0) would recalculate CapEff/CapPrm from the still
+             * empty permitted set and drop our patched effective caps.
+             * Keep the app uid and operate on the patched cred->cap_effective
+             * (full) while SELinux is permissive. */
+            logmsg("[cph] app mode: keep uid=%d euid=%d (setresuid skipped to preserve CapEff)", getuid(), geteuid());
+            if ((read_status_cap("CapEff") & 0xffffffffULL) != 0xffffffffULL) {
+                write_marker("cph_uid", "fail\n");
+                park_forever("cph app CapEff not full");
+            }
         }
         write_marker("cph_uid", "ok\n");
         logmsg("[cph] CapEff=%#llx CapPrm=%#llx CapBnd=%#llx", read_status_cap("CapEff"),
                read_status_cap("CapPrm"), read_status_cap("CapBnd"));
         if (g_app_mode) {
-            /* uid 0 + full caps + permissive: leave the app's phantom cgroup
-             * and lower oom_score_adj before the remaining work so the
+            /* full effective caps + permissive: leave the app's phantom
+             * cgroup and lower oom_score_adj before loading the LKM so the
              * parked hazardous fds cannot be torn down by a process trim. */
-            harden_park_process("app-uid0");
+            harden_park_process("app-caps");
         }
 
         /* 6) install ksud + relocated 4.19 LKM and load it (ptrace injection in
