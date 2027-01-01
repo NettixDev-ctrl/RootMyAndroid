@@ -2362,7 +2362,11 @@ static int cph_ptrace_finit_module(const char *path, const char *params, int *er
 
 /* Install ksud + relocated 4.19 LKM and load it. In app mode the finit_module
  * syscall runs in an attached seccomp=0 root thread (app seccomp kills it). */
-static int cph_ksu_install_and_load(void) {
+static const char *g_ko_dst = "/data/adb/ksu/lib/android12-4.19_kernelsu.ko";
+
+/* Stage relocated LKM + ksud into /data/adb while the worker still has the
+ * app uid and full effective caps (SELinux permissive). */
+static int cph_ksu_stage_files(void) {
     mkdir_p("/data/adb", 0755);
     mkdir_p("/data/adb/ksu", 0755);
     mkdir_p("/data/adb/ksu/lib", 0755);
@@ -2371,9 +2375,8 @@ static int cph_ksu_install_and_load(void) {
     const char *ko_src = workf("kernelsu.ko");
     const char *ko_patched = workf("ksu-patched.ko");
     const char *ksud_src = workf("ksud-official");
-    const char *ko_dst = "/data/adb/ksu/lib/android12-4.19_kernelsu.ko";
     int rok = cph_relocate_ko(ko_src, ko_patched, g_slide);
-    int rc1 = rok == 0 ? copy_file(ko_patched, ko_dst, 0644) : -1;
+    int rc1 = rok == 0 ? copy_file(ko_patched, g_ko_dst, 0644) : -1;
     int rc2 = copy_file(ksud_src, "/data/adb/ksud.new", 0755);
     int rr = rc2 == 0 ? rename("/data/adb/ksud.new", "/data/adb/ksud") : -1;
     logmsg("[cph] ksu install reloc=%d ko_copy=%d ksud_copy=%d rename=%d errno=%d", rok, rc1, rc2, rr, errno);
@@ -2387,11 +2390,19 @@ static int cph_ksu_install_and_load(void) {
     unlink("/data/adb/ksu/bin/ksud");
     int sl2 = symlink("/data/adb/ksud", "/data/adb/ksu/bin/ksud");
     logmsg("[cph] ksu symlinks su=%d ksud=%d", sl1, sl2);
+    return 0;
+}
+
+/* Load the staged module.  In app mode this runs after setresuid(0): ptrace
+ * to the root target only needs a matching uid (no Yama on CPH2333) and
+ * SELinux is still permissive until the LKM's late-load init enforces it
+ * again.  finit_module itself executes in the root target thread. */
+static int cph_ksu_load_module(void) {
     int load_rc = -1, load_err = 0;
     if (g_app_mode) {
-        load_rc = cph_ptrace_finit_module(ko_dst, "allow_shell=1", &load_err);
+        load_rc = cph_ptrace_finit_module(g_ko_dst, "allow_shell=1", &load_err);
     } else {
-        int kfd = open(ko_dst, O_RDONLY | O_CLOEXEC);
+        int kfd = open(g_ko_dst, O_RDONLY | O_CLOEXEC);
         errno = 0;
         load_rc = kfd >= 0 ? (int)syscall(SYS_finit_module, kfd, "allow_shell=1", 0) : -1;
         load_err = errno;
@@ -2738,7 +2749,24 @@ int main(int argc, char **argv) {
         /* 6) install ksud + relocated 4.19 LKM and load it (ptrace injection in
          *    app mode because app seccomp kills finit_module). */
         status_report("STEP 6 lkm");
-        int ksu_ok = cph_ksu_install_and_load();
+        int ksu_ok = -1;
+        int stage_ok = cph_ksu_stage_files();
+        if (stage_ok == 0) {
+            if (g_app_mode) {
+                /* Drop to uid 0 now that every file operation is done and
+                 * SELinux is still permissive.  The parked worker keeps the
+                 * hazardous sockets, and with uid 0 + root cgroups (already
+                 * set by harden_park(app-caps)) ColorOS force-stop/uninstall/
+                 * phantom trim of the app uid can no longer kill it and tear
+                 * those sockets down into a kernel panic. */
+                int ur0 = setresuid(0, 0, 0);
+                logmsg("[cph] pre-lkm setresuid(0)=%d errno=%d uid=%d euid=%d CapEff=%#llx",
+                       ur0, ur0 ? errno : 0, getuid(), geteuid(), read_status_cap("CapEff"));
+                if (ur0 == 0) ksu_ok = cph_ksu_load_module();
+            } else {
+                ksu_ok = cph_ksu_load_module();
+            }
+        }
         if (ksu_ok == 0) {
             logmsg("RESULT=OK root manager ready: com.resukisu.resukisu");
             logmsg("KernelSU ready via com.resukisu.resukisu (4.19 LKM)");
