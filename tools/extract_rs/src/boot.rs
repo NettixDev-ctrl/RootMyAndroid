@@ -233,14 +233,31 @@ impl BootImage {
             return Err(ExtractError::new("truncated Android boot header"));
         }
         let kernel_size = u32::from_le_bytes(raw[8..12].try_into().unwrap()) as usize;
-        let header_size = u32::from_le_bytes(raw[20..24].try_into().unwrap()) as usize;
         let version = u32::from_le_bytes(raw[40..44].try_into().unwrap());
-        if !(version == 3 || version == 4) {
-            return Err(ExtractError::new(format!(
-                "unsupported boot header version {version}"
-            )));
-        }
-        let start = align(header_size, PAGE_SIZE);
+        let (header_size, page_size) = match version {
+            // Legacy v0/v1/v2 headers: page_size at 36, header_size at 1644 for v1/v2.
+            0..=2 => {
+                let page_size = u32::from_le_bytes(raw[36..40].try_into().unwrap()) as usize;
+                let page_size = if page_size == 0 { PAGE_SIZE } else { page_size };
+                let header_size = if version >= 1 && raw.len() >= 1648 {
+                    u32::from_le_bytes(raw[1644..1648].try_into().unwrap()) as usize
+                } else {
+                    page_size
+                };
+                let header_size = if header_size == 0 { page_size } else { header_size };
+                (header_size, page_size)
+            }
+            3 | 4 => {
+                let header_size = u32::from_le_bytes(raw[20..24].try_into().unwrap()) as usize;
+                (header_size, PAGE_SIZE)
+            }
+            _ => {
+                return Err(ExtractError::new(format!(
+                    "unsupported boot header version {version}"
+                )));
+            }
+        };
+        let start = align(header_size, page_size);
         let end = start + kernel_size;
         if end > raw.len() {
             return Err(ExtractError::new("kernel payload exceeds boot image"));

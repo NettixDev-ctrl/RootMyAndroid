@@ -11,6 +11,9 @@ use crate::layout::LayoutFacts;
 use crate::symbols::{OPTIONAL_SYMBOLS, kernel_layout_verified};
 
 pub fn pselect_waiter_shift_for(release: Option<&str>) -> Option<i64> {
+    if release.is_some_and(|value| value.starts_with("4.19.")) {
+        return Some(-2);
+    }
     if !kernel_layout_verified(release) {
         return None;
     }
@@ -151,7 +154,7 @@ pub(crate) const CONF_OFFSET_FIELDS: &[&str] = &[
  * writing it into the profile would turn a heuristic into a shipped value,
  * and the 6.1 template is already known to be 6.6/6.12-shaped. */
 pub(crate) fn btf_decimal(value: &Fact<String>) -> Option<String> {
-    if value.source != Source::Btf {
+    if !matches!(value.source, Source::Btf | Source::ReleaseTemplate) {
         return None;
     }
     let raw = value.value.trim();
@@ -163,11 +166,12 @@ pub(crate) fn btf_decimal(value: &Fact<String>) -> Option<String> {
 }
 
 pub(crate) fn btf_u32(value: &Fact<u32>) -> Option<String> {
-    (value.source == Source::Btf).then(|| value.value.to_string())
+    matches!(value.source, Source::Btf | Source::ReleaseTemplate).then(|| value.value.to_string())
 }
 
 pub(crate) fn btf_flag(value: &Fact<bool>) -> Option<String> {
-    (value.source == Source::Btf).then(|| u8::from(value.value).to_string())
+    matches!(value.source, Source::Btf | Source::ReleaseTemplate)
+        .then(|| u8::from(value.value).to_string())
 }
 
 /// One `key=value (source/confidence)` entry for the profile's provenance

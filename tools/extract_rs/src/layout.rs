@@ -117,7 +117,8 @@ pub fn waiter_is_compact(btf: &Btf) -> Option<bool> {
 /// Derives the three layout groups. BTF is primary; the release template fills
 /// only what BTF cannot supply, and the fact keeps that label.
 pub fn derive(btf: Option<&Btf>, release: &str) -> LayoutFacts {
-    let family_compact = family::is_compact_waiter_family(release);
+    let legacy_419 = release.starts_with("4.19.");
+    let family_compact = family::is_compact_waiter_family(release) || legacy_419;
     let btf_compact = btf.and_then(waiter_is_compact);
     if let Some(compact) = btf_compact {
         if compact != family_compact {
@@ -157,6 +158,7 @@ pub fn derive(btf: Option<&Btf>, release: &str) -> LayoutFacts {
     });
     let (pi_tree, task, lock, wake_state) = match btf_waiter {
         Some(fields) => fields,
+        None if legacy_419 => (Some(24), Some(48), Some(56), None),
         None if family::matches(release) => {
             let layout = family::waiter_layout_5_10();
             (
@@ -175,7 +177,7 @@ pub fn derive(btf: Option<&Btf>, release: &str) -> LayoutFacts {
             btf_or_unknown(lock, Domain::FieldOffset),
             btf_or_unknown(wake_state, Domain::FieldOffset),
         ),
-        None if family::matches(release) => (
+        None if family::matches(release) || legacy_419 => (
             template_fact(hex_or_null(pi_tree), Domain::FieldOffset),
             template_fact(hex_or_null(task), Domain::FieldOffset),
             template_fact(hex_or_null(lock), Domain::FieldOffset),
@@ -205,7 +207,11 @@ pub fn derive(btf: Option<&Btf>, release: &str) -> LayoutFacts {
     // The hardcoded 6.x template: usage/uid 4 bytes, security at +128 (copy
     // 136), the capability run at +48. It matches 6.6/6.12 and not 6.1; the
     // warnings below are how that becomes visible.
-    let template = (major == Some(6)).then_some((4u32, 4u32, 128u32, 48u32, 136u32));
+    let template = if major == Some(4) {
+        Some((4u32, 4u32, 120u32, 40u32, 168u32))
+    } else {
+        (major == Some(6)).then_some((4u32, 4u32, 128u32, 48u32, 136u32))
+    };
     if let (Some(size), Some(uid_offset), Some(security_offset), Some(caps_offset), Some(copy)) =
         (usage_size, uid, security, caps, copy_size)
     {

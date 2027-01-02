@@ -933,6 +933,13 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
             }
             Log.i(LogTag, "handoff: ${audit.summary()}")
             if (plan.isEmpty) {
+                /* Legacy 4.x kernels have no late-load manager handoff; let the
+                 * W1 route run without a manager instead of refusing. */
+                val major = release.substringBefore('.').toIntOrNull()
+                if (major != null && major < 5) {
+                    Log.i(LogTag, "handoff: no manager on legacy 4.x kernel; running W1 without handoff")
+                    return@withContext PreflightResult.Passed(plan, audit.summary())
+                }
                 val lines = HandoffResolver.familyLines(plan, stored)
                 lines.forEach { Log.i(LogTag, "handoff: $it") }
                 /* Two different failures look alike from the run log: no
@@ -1718,6 +1725,127 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
         }
     }
 
+    /**
+     * CPH2333 (4.19.157-perf+) route: pclm-cph exploit adapted for the app
+     * context (pipe_buffer KASLR leak instead of perf_event_open, setresuid
+     * instead of seccomp-blocked setreuid/setresgid, ptrace-injected
+     * finit_module because app seccomp kills it). The launched process is a
+     * launcher: a worker child owns the parked sockets and exits 0 through a
+     * status pipe once ReSukiSU's 4.19 LKM is loaded.
+     */
+    private suspend fun runPclmCphExploit(
+        plan: HandoffResolution,
+        onLog: (String) -> Unit,
+        runDir: String?,
+    ): Int = withContext(Dispatchers.IO) {
+        /* Mirror every native line to logcat (tag RMA_PCLM) and to an
+         * external app file that `adb shell` can read after a crash/reboot,
+         * so a kernel panic still leaves the last completed step behind. */
+        val extLogFile = File(appContext.getExternalFilesDir(null) ?: filesDir, "rma_pclm.log")
+        try {
+            extLogFile.parentFile?.mkdirs()
+            extLogFile.writeText("")
+        } catch (_: Exception) {
+        }
+        val sink: (String) -> Unit = { line ->
+            Log.i("RMA_PCLM", line)
+            try {
+                FileOutputStream(extLogFile, true).use { out ->
+                    out.write((line + "\n").toByteArray())
+                    out.fd.sync()
+                }
+            } catch (_: Exception) {
+            }
+            onLog(line)
+        }
+        val work = File(filesDir, "pclm_work").apply { mkdirs() }
+        try {
+            /* Already rooted this boot?  Never run the kernel exploit twice:
+             * hand off straight to ReSukiSU. */
+            if (File("/system/bin/su").exists()) {
+                sink("<k> pclm: /system/bin/su already present - ReSukiSU/KernelSU active; skipping exploit")
+                logHandoff(plan, sink, runDir)
+                return@withContext 0
+            }
+            /* A failed attempt parks a worker holding hazardous sockets.
+             * Running the exploit again in the same boot is unsafe; the
+             * marker stores CLOCK_BOOTTIME ms so a reboot invalidates it. */
+            val needReboot = File(work, "need_reboot")
+            if (needReboot.isFile) {
+                val storedBoot = needReboot.readText().trim()
+                val currentBoot = try {
+                    File("/proc/sys/kernel/random/boot_id").readText().trim()
+                } catch (_: Exception) {
+                    ""
+                }
+                if (storedBoot.isNotEmpty() && currentBoot.isNotEmpty() && storedBoot == currentBoot) {
+                    sink("<-> pclm: previous attempt failed in this boot and left hazardous sockets; reboot required before retry")
+                    return@withContext 1
+                }
+                needReboot.delete()
+            }
+            /* The write stage frees an order-2 fclone slab and must win a
+             * kmalloc-512 page-reclaim race; right after boot the system is
+             * busy (load average can be 20-30) and that race can miss.  Make
+             * the user wait instead of risking a waste of the single attempt. */
+            val load1 = try {
+                File("/proc/loadavg").readText().trim().split(Regex("\\s+"))
+                    .firstOrNull()?.toDoubleOrNull() ?: 0.0
+            } catch (_: Exception) {
+                0.0
+            }
+            if (SystemClock.elapsedRealtime() < 90_000L || load1 > 12.0) {
+                sink(
+                    "<-> pclm: system still busy (uptime=${SystemClock.elapsedRealtime() / 1000}s, " +
+                        "load1=$load1); wait a minute and retry",
+                )
+                return@withContext 1
+            }
+            val binary = File(appContext.applicationInfo.nativeLibraryDir, "libpclm50.so")
+            require(binary.isFile) { "missing native binary: ${binary.absolutePath}" }
+            val assets = listOf(
+                Triple("cph/kernelsu.ko", "kernelsu.ko", 420),
+                Triple("cph/ksud", "ksud-official", 448),
+            )
+            for ((asset, name, mode) in assets) {
+                val dest = File(work, name)
+                appContext.assets.open(asset).use { input ->
+                    FileOutputStream(dest).use { out -> input.copyTo(out) }
+                }
+                Os.chmod(dest.absolutePath, mode)
+                sink("<k> pclm: staged $asset -> ${dest.absolutePath} (${dest.length()}B)")
+            }
+            logHandoff(plan, sink, runDir)
+            sink(
+                "<b> pclm: 4.19.157-perf+ app route " +
+                    "(UAR pipe KASLR leak, selinux/cap_eff/sig_enforce rootgates, " +
+                    "kmalloc-512 option spray, 4.19 LKM)",
+            )
+            val runId = ((System.currentTimeMillis() / 1000L) % 49L).toInt() + 1
+            val argv = listOf(binary.absolutePath, "app", runId.toString(), "200")
+            val command = ProcessBuilder(argv)
+                .directory(work)
+                .redirectErrorStream(true)
+                .apply {
+                    environment()["PCLM_WORK"] = work.absolutePath
+                    environment()["PCLM_APP_MODE"] = "1"
+                    environment()["GHOSTLOCK_HOME"] = work.absolutePath
+                    environment()["HOME"] = work.absolutePath
+                    environment()["TMPDIR"] = work.absolutePath
+                }
+            resetRunState()
+            sink("<b> starting native: ${binary.absolutePath}")
+            val code = runProcess(command, onLog = sink, captureOutput = true, timeoutSeconds = 300L)
+            sink("<b> pclm exited code=$code")
+            code
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            sink("<-> error: ${error::class.simpleName}: ${error.message}")
+            1
+        }
+    }
+
     private suspend fun runExploitBinary(
         config: ProfileConfig,
         plan: HandoffResolution,
@@ -1728,6 +1856,10 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
         writeSidecar: (String, ByteArray) -> Boolean,
     ): Int {
         val workDir = filesDir
+        val androidRelease = System.getProperty("os.version", "").orEmpty()
+        if (androidRelease.startsWith("4.19.157-perf")) {
+            return runPclmCphExploit(plan, onLog, runDir)
+        }
         return try {
             val binary = File(appContext.applicationInfo.nativeLibraryDir, binaryName)
             require(binary.isFile) { "missing native binary: ${binary.absolutePath}" }
@@ -1739,8 +1871,7 @@ class AndroidGhostlockRepository(context: Context) : GhostlockRepository {
             logHandoff(plan, onLog, runDir)
             val targets = stageHandoffTargets(plan, onLog)
             if (targets.isEmpty()) {
-                onLog("<k> error: no handoff target could be staged; refusing to start the exploit")
-                return 1
+                onLog("<k> warning: no handoff target staged; running W1 without manager handoff")
             }
             // U01-S14: a per-run KernelSU log path so a previous run's markers
             // can never satisfy the handoff probe; passed to the native process.

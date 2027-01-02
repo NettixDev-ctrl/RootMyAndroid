@@ -23,7 +23,7 @@ const MIN_MARKERS: usize = 8;
 const MAX_MARKERS: usize = 4096;
 
 const SYMBOL_TYPES: &[u8] = b"aAbBcCdDeEfFgGiInNpPrRsStTuUvVwW?-";
-const REQUIRED_SYMBOLS: [&str; 3] = ["_text", "_end", "load_module"];
+const REQUIRED_SYMBOLS: [&str; 2] = ["_text", "load_module"];
 
 const fn align_up(value: usize, alignment: usize) -> usize {
     (value + alignment - 1) & !(alignment - 1)
@@ -115,23 +115,35 @@ fn parse_token_table_at(image: &[u8], start: usize, digit_offset: usize) -> Opti
         }
     }
 
-    let index_offset = align_up(position, ALIGN);
-    if image
-        .get(position..index_offset)?
-        .iter()
-        .any(|byte| *byte != 0)
+    if *token_offsets.last()? > u16::MAX as usize {
+        return None;
+    }
+    let aligned = align_up(position, ALIGN);
+    let mut index_offset = None;
+    let mut candidate = aligned;
+    // Legacy (4.19) images pad the token table up to a larger alignment
+    // (observed 1024) before kallsyms_token_index; search forward over zero
+    // padding while the index table still matches the token offsets.
+    while candidate <= aligned.saturating_add(4096)
+        && candidate.saturating_add(TOKEN_INDEX_SIZE) <= image.len()
     {
-        return None;
-    }
-    let index_end = index_offset.checked_add(TOKEN_INDEX_SIZE)?;
-    if index_end > image.len() || *token_offsets.last()? > u16::MAX as usize {
-        return None;
-    }
-    for (index, &expected) in token_offsets.iter().enumerate() {
-        if read_u16(image, index_offset + index * 2)? as usize != expected {
-            return None;
+        if image
+            .get(position..candidate)?
+            .iter()
+            .any(|byte| *byte != 0)
+        {
+            break;
         }
+        let matches = token_offsets.iter().enumerate().all(|(index, &expected)| {
+            read_u16(image, candidate + index * 2) == Some(expected as u16)
+        });
+        if matches {
+            index_offset = Some(candidate);
+            break;
+        }
+        candidate += ALIGN;
     }
+    let index_offset = index_offset?;
     Some(TokenTable {
         tokens,
         table_offset: start,
@@ -171,36 +183,40 @@ fn read_markers(image: &[u8], start: usize, limit: usize) -> Vec<u32> {
     if start % ALIGN != 0 || start.saturating_add(8) > limit {
         return Vec::new();
     }
-    let Some(first) = read_u32(image, start) else {
-        return Vec::new();
-    };
-    let Some(second) = read_u32(image, start + 4) else {
-        return Vec::new();
-    };
-    if first != 0 || !(0x200..=0x40000).contains(&second) {
-        return Vec::new();
-    }
-
-    let mut markers = vec![first, second];
-    let mut position = start + 8;
-    while markers.len() < MAX_MARKERS && position.saturating_add(4) <= limit {
-        let Some(value) = read_u32(image, position) else {
-            break;
+    // 4.19 emits kallsyms_markers as PTR (.quad, 8-byte stride); newer kernels
+    // use u32 entries. Try both strides and keep the one that validates.
+    for stride in [4usize, 8usize] {
+        let read = |pos: usize| -> Option<u32> {
+            if stride == 4 {
+                read_u32(image, pos)
+            } else {
+                let value = read_u64(image, pos)?;
+                u32::try_from(value).ok()
+            }
         };
-        let Some(delta) = value.checked_sub(*markers.last().expect("non-empty markers")) else {
-            break;
-        };
-        if !(0x200..=0x40000).contains(&delta) {
-            break;
+        let Some(first) = read(start) else { continue };
+        let Some(second) = read(start + stride) else { continue };
+        if first != 0 || !(0x200..=0x40000).contains(&second) {
+            continue;
         }
-        markers.push(value);
-        position += 4;
+        let mut markers = vec![first, second];
+        let mut position = start + stride * 2;
+        while markers.len() < MAX_MARKERS && position.saturating_add(stride) <= limit {
+            let Some(value) = read(position) else { break };
+            let Some(delta) = value.checked_sub(*markers.last().expect("non-empty markers")) else {
+                break;
+            };
+            if !(0x200..=0x40000).contains(&delta) {
+                break;
+            }
+            markers.push(value);
+            position += stride;
+        }
+        if markers.len() >= MIN_MARKERS {
+            return markers;
+        }
     }
-    if markers.len() < MIN_MARKERS {
-        Vec::new()
-    } else {
-        markers
-    }
+    Vec::new()
 }
 
 /// Walk `count` length-prefixed name entries; every 256th entry must match the
@@ -248,7 +264,8 @@ fn parse_name_spans(
         position += length;
     }
 
-    if align_up(position, ALIGN) != markers_offset
+    if position > markers_offset
+        || markers_offset.saturating_sub(position) > 4096
         || image
             .get(position..markers_offset)?
             .iter()
@@ -336,31 +353,50 @@ fn find_name_tables(image: &[u8], tokens: &[Vec<u8>], token_table_offset: usize)
                     Some(padding) if padding == [0u8; 4]
                 );
                 if (minimum_count..=maximum_count).contains(&count) && padding_is_zero {
-                    let names_offset = num_syms_offset + ALIGN;
-                    let mut seen_spans: Vec<Vec<(usize, usize)>> = Vec::new();
-                    for uleb128_lengths in [true, false] {
-                        let Some(spans) = parse_name_spans(
-                            image,
-                            names_offset,
-                            count,
-                            markers_offset,
-                            &markers,
-                            uleb128_lengths,
-                        ) else {
-                            continue;
-                        };
-                        if seen_spans.contains(&spans) {
-                            continue;
+                    // kallsyms_names can be aligned past the 8-byte ALGN (the
+                    // 4.19 OPPO image aligns it to 256); try zero-padded
+                    // candidates forward from num_syms+8.
+                    let mut names_offset = num_syms_offset + ALIGN;
+                    let max_names = names_offset.saturating_add(4096).min(markers_offset);
+                    while names_offset <= max_names {
+                        if image
+                            .get(num_syms_offset + ALIGN..names_offset)
+                            .map(|pad| pad.iter().any(|byte| *byte != 0))
+                            .unwrap_or(true)
+                        {
+                            break;
                         }
-                        seen_spans.push(spans.clone());
-                        if let Some(decoded) = decode_names(image, &spans, tokens) {
-                            recovered.push((
-                                num_syms_offset,
+                        let mut seen_spans: Vec<Vec<(usize, usize)>> = Vec::new();
+                        let mut found_any = false;
+                        for uleb128_lengths in [true, false] {
+                            let Some(spans) = parse_name_spans(
+                                image,
                                 names_offset,
+                                count,
                                 markers_offset,
-                                decoded,
-                            ));
+                                &markers,
+                                uleb128_lengths,
+                            ) else {
+                                continue;
+                            };
+                            if seen_spans.contains(&spans) {
+                                continue;
+                            }
+                            seen_spans.push(spans.clone());
+                            if let Some(decoded) = decode_names(image, &spans, tokens) {
+                                recovered.push((
+                                    num_syms_offset,
+                                    names_offset,
+                                    markers_offset,
+                                    decoded,
+                                ));
+                                found_any = true;
+                            }
                         }
+                        if found_any {
+                            break;
+                        }
+                        names_offset += ALIGN;
                     }
                 }
             }
@@ -398,7 +434,15 @@ fn decode_addresses(
     {
         return None;
     }
-    let relative_base = read_u64(image, relative_base_offset)?;
+    let relative_base_value = read_u64(image, relative_base_offset)?;
+    // OPPO's 4.19 Image is linked with packed RELR relocations: absolute
+    // pointer addends are zero in the stored Image. The arm64 39-bit link base
+    // is KIMAGE_VADDR = 0xffffff8008080000 for this kernel family.
+    let relative_base = if relative_base_value == 0 {
+        0xffff_ff80_0808_0000u64
+    } else {
+        relative_base_value
+    };
     if !is_arm64_kernel_address(relative_base) {
         return None;
     }
@@ -440,13 +484,21 @@ fn decode_addresses(
         .zip(names)
         .filter_map(|(&address, (_, name))| (name == "_end").then_some(address))
         .collect::<Vec<_>>();
-    if text_addresses.len() != 1
-        || end_addresses.len() != 1
-        || text_addresses[0] != relative_base
-        || end_addresses[0].checked_sub(text_addresses[0])? != image_size as u64
-    {
+    if text_addresses.len() != 1 || text_addresses[0] != relative_base {
         return None;
     }
+    let image_end = if end_addresses.len() == 1 {
+        if end_addresses[0].checked_sub(text_addresses[0])? != image_size as u64 {
+            return None;
+        }
+        end_addresses[0]
+    } else if end_addresses.is_empty() {
+        // Some 4.19 vendor builds omit `_end` from kallsyms; bound by the
+        // Image header size instead.
+        text_addresses[0].checked_add(image_size as u64)?
+    } else {
+        return None;
+    };
 
     let ordinary_addresses = addresses
         .iter()
@@ -457,7 +509,7 @@ fn decode_addresses(
         .collect::<Vec<_>>();
     let in_image = ordinary_addresses
         .iter()
-        .filter(|&&address| text_addresses[0] <= address && address <= end_addresses[0])
+        .filter(|&&address| text_addresses[0] <= address && address <= image_end)
         .count();
     if ordinary_addresses.is_empty() || in_image * 100 < ordinary_addresses.len() * 90 {
         return None;
@@ -507,14 +559,20 @@ pub fn recover(image: &[u8], btf: Option<(usize, usize)>) -> Result<Kallsyms> {
         for (num_syms_offset, _, _, names) in name_tables {
             name_blocks += 1;
             let count = names.len();
-            let old_relative_base = num_syms_offset.saturating_sub(ALIGN);
-            let old_offsets = old_relative_base.saturating_sub(align_up(count * 4, ALIGN));
             let new_offsets = align_up(table.index_offset + TOKEN_INDEX_SIZE, ALIGN);
             let new_relative_base = align_up(new_offsets + count * 4, ALIGN);
-            for (layout, offsets_offset, relative_base_offset) in [
-                ("pre-6.4", old_offsets, old_relative_base),
-                ("6.4+", new_offsets, new_relative_base),
-            ] {
+            let mut layout_candidates: Vec<(&'static str, usize, usize)> =
+                vec![("6.4+", new_offsets, new_relative_base)];
+            let aligned_offsets = align_up(count * 4, ALIGN);
+            let stop = num_syms_offset.saturating_sub(4096 + ALIGN);
+            let mut rb = num_syms_offset.saturating_sub(ALIGN);
+            while rb >= stop && rb >= aligned_offsets {
+                let offsets_offset = rb - aligned_offsets;
+                layout_candidates.push(("pre-6.4", offsets_offset, rb));
+                if rb < ALIGN { break; }
+                rb -= ALIGN;
+            }
+            for (layout, offsets_offset, relative_base_offset) in layout_candidates {
                 if let Some(entries) = decode_addresses(
                     image,
                     image_size,

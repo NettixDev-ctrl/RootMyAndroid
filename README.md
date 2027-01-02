@@ -26,6 +26,13 @@
   1. **GhostLock** — 77 точных `.conf`-профилей и генератор/таймер-маршруты через Shizuku.
   2. **Shark-en** — 42 прекомпилированных раннера (`6.1` – `6.18`, `CVE-2026-98260` / `CVE-2026-99491`) через Shizuku.
   3. **DirtyFrag LKM** — встроенный эксплойт `CVE-2026-43284` для GKI-веток `android12-5.10`, `android13-5.10`, `android13-5.15`, `android14-5.15`, `android15-6.6`, `android16-6.12`, `android17-6.18` (ветка `6.1` удалена) без необходимости точного `.conf`-профиля.
+- **OPPO A96 4G (CPH2333, `4.19.157-perf+`)** — отдельный app-only маршрут
+  `libpclm50.so` (CVE-2026-143204): UAR pipe KASLR leak без `perf_event_open`,
+  rootgate-записи в `selinux_state` / `cred->cap_effective` / `sig_enforce` через
+  kmalloc-512 `IPV6_2292PKTOPTIONS` fake-skb spray, ptrace-инъекция `finit_module`
+  в root-поток и загрузка 4.19 KernelSU LKM под ReSukiSU (`com.resukisu.resukisu`)
+  с нейтрализацией OPPO rootguard. Подробности и ограничения:
+  [`docs/CPH2333.md`](docs/CPH2333.md).
 - **Разоружение антирута vivo `vr.ko` (W1c + BTF)** — автоматическое обнуление `__tracepoint_sys_exit->funcs` через BTF на устройствах vivo / iQOO, плюс восстановление `crash_dump64` в `cleanup()`.
 - **Единый каталог ядер** — фильтр по веткам ядра с пометками движка (`GhostLock`, `Shark`, `DirtyFrag`).
 - **Диагностика и отчёты** — сохранение логов каждого запуска в `RunLogStore` с проверкой `boot_id` и экспортом архива `rootmyandroid-report-*.zip`.

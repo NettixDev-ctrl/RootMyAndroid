@@ -246,14 +246,21 @@ fn kernel(input: &DocumentInput<'_>) -> Node {
     ] {
         symbols.push((key, literal_hex(offset_value(source))));
     }
-    for key in [
-        "panic_on_warn",
-        "root_user",
-        "init_user_ns",
-        "init_ucounts",
-        "init_groups",
+    for (key, source) in [
+        ("panic_on_warn", "off_panic_on_warn"),
+        ("root_user", "off_root_user"),
+        ("init_user_ns", "off_init_user_ns"),
+        ("init_ucounts", "off_init_ucounts"),
+        ("init_groups", "off_init_groups"),
     ] {
-        symbols.push((key, Node::Null));
+        let value = facts
+            .symbols
+            .get(source)
+            .copied()
+            .flatten()
+            .map(|v| Node::Str(format!("0x{v:x}")))
+            .unwrap_or(Node::Null);
+        symbols.push((key, value));
     }
 
     let mut task = Vec::new();
@@ -447,7 +454,7 @@ fn kernel(input: &DocumentInput<'_>) -> Node {
         .next()
         .and_then(|part| part.parse::<u32>().ok());
     let collisions = match major {
-        Some(5) => Node::Int(8),
+        Some(4) | Some(5) => Node::Int(8),
         Some(6) if crate::symbols::kernel_layout_verified(Some(facts.release)) => Node::Int(4),
         _ => Node::Null,
     };

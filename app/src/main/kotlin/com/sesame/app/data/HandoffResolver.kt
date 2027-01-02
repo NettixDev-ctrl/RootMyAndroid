@@ -71,11 +71,25 @@ object HandoffResolver {
      * A manager whose payload carries no asset names falls back to the release
      * mirror, which still prefers the KSU-derived KMI when it has one.
      */
+    /** CPH2333 4.19.157-perf+: the fork ships its own 4.19 LKM + ReSukiSU
+     *  ksud and loads the module through the app-context exploit; KSU's
+     *  stock KMI table has no 4.19 entry, so the release mirror would
+     *  refuse it. Only ReSukiSU (com.resukisu.resukisu) is a valid handoff. */
+    private fun cph419Rule(release: String, candidate: ManagerScanner.Candidate): Rule? {
+        if (!release.startsWith("4.19.157-perf")) return null
+        return if (candidate.packageName == "com.resukisu.resukisu") {
+            Rule(HandoffState.FEASIBLE, "4.19 custom LKM handoff (ReSukiSU)", "4.19")
+        } else {
+            Rule(HandoffState.INFEASIBLE, "4.19 handoff targets ReSukiSU only")
+        }
+    }
+
     private fun ksuRule(
         release: String,
         candidate: ManagerScanner.Candidate,
         currentKmi: ManagerScanner.CurrentKmi?,
     ): Rule {
+        cph419Rule(release, candidate)?.let { return it }
         if (candidate.kmis.isNotEmpty()) {
             val current = currentKmi?.value
                 ?: return Rule(
